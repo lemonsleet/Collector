@@ -123,7 +123,31 @@ android.database.CursorIndexOutOfBoundsException: Index 0 requested, with a size
 | 真实相册分享 | 同上；且要验证真实 `content://` 授权下是否也会崩（补丁已覆盖，但需要一次真实回归） |
 | 16 KB 页设备 | 本机页大小 4096，覆盖不到该风险 |
 
-### 6.4 结论（阶段性）
+### 6.4 真实 App 分享结果（2026-11-26 18:00–18:04，主人操作）
+
+| 时间 | 来源 | 收到内容 | 判定 |
+|---|---|---|---|
+| 18:04:34 | B站 App | `type=weburl`，`webUrl=https://b23.tv/ToLLZTE`，`text="字节拿大结果，你拿大红果 https://b23.tv/ToLLZTE"` | ✅ 收到；**是短链**，标题混在 text 里 |
+| 18:03:20 | Chrome | `webUrl=https://xn--9kqz23b19z.com/#/dashboard`，`meta={"title":"仪表盘 - 良心云"}` | ✅ 收到且带标题；**域名是 punycode** |
+| 18:01:46 | 相册 | `type=media`，`file=image/jpeg Screenshot_...chrome.jpg 236384 bytes` | ✅ 收到；文件信息读取成功（补丁生效，无崩溃） |
+| 18:00:02 | YouTube | `webUrl=https://youtube.com/watch?v=EQqJAc-qcCs&is=M3ZszOVNsMdPC3h-`，meta 空 | ✅ 收到；**不带标题**，且带追踪参数 |
+
+同时段 `logcat -b crash` 里 3 条 `FATAL EXCEPTION` 全部来自 **`tv.danmaku.bili`（B站 App 自己）**：`ClassCastException: Long cannot be cast to Integer`。**不是本 App 崩溃**。
+
+### 6.5 从真实分享里暴露的四个产品问题
+
+| # | 问题 | 影响 | 处理建议 |
+|---|---|---|---|
+| 1 | B站分享给的是 `b23.tv` 短链 + 标题混在 text 里 | 不展开就重复入库；标题要靠正则从 text 里取 | 采集管线先展开短链再算 canonical；标题优先用 meta，其次正则 |
+| 2 | YouTube 分享**不带标题** | 卡片只有一条 URL | 只能靠 oEmbed 补元数据（与 PRD §14.6-3 的决定一致） |
+| 3 | Chrome 分享域名是 punycode（`xn--9kqz23b19z.com`） | 界面上会显示乱码域名 | 显示前做 IDN → Unicode 解码 |
+| 4 | 探针的"冷启动后"显示 800–1100 s | 指标失真（App 常驻后台，模块没重启） | 该指标只对冷启动有效；真实冷启动另测为 **360 ms** |
+
+### 6.6 结论（阶段性）
+
+**① 判定：条件通过。** 四类来源 4/4 收到、App 自身零崩溃、冷启动 360 ms（远低于 3 s 目标）。
+
+仍有两项未验证：**图片授权 5 分钟后是否仍可读**（探针没实现"复制到私有目录 + 延时重读"）、**16 KB 页设备**（本机 4 KB）。
 
 分享接收的**技术链路成立**（Intent 过滤、singleTask、URL 抽取、冷启动 360 ms），但**上游库有一个会崩 App 的缺陷**，用了就得长期背补丁。
 建议在阶段 3 取舍：① 继续用 `expo-share-intent` + patch-package（已验证可用）；② 自写 `ACTION_SEND` 原生桥（约 100 行 Kotlin，无外部缺陷但要多写代码）。
