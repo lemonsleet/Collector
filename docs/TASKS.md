@@ -39,7 +39,7 @@
 | ③ | AI 摘要质量 | 联网 + 费用 | ⏳ 待授权 | — |
 | ④ | SQLite 搜索能否满足需求 | 本地 | ✅ 桌面基线 | trigram 1–2 字失效已复核；LIKE 最坏 31 ms/20 MB（桌面），手机需复测；1000 条库 72 MB |
 | ⑤ | DeepSeek 连续调用稳定性 | 联网 + 费用 | ⏳ 待授权 | — |
-| ⑥ | 弹幕三方案对比（V11） | 联网 | ⏳ 待授权 | — |
+| ⑥ | ~~弹幕三方案对比（V11）~~ | 联网 | ⛔ **取消**（主人决定不做弹幕） | 24 条样张留作证据，见 `docs/M0-VERIFICATION.md` §8.2 |
 
 详见 `docs/M0-VERIFICATION.md`，脚本在 `tools/m0/`。
 
@@ -79,7 +79,7 @@
 | D2 | 用户能否自建 L1 分类 | (a) L1 固定 7 类，仅 L2 自建 (b) L1 也可自建 | (a) | 分类体系 | PRD Q11 |
 | D3 | 视觉风格 | (a) 极简 (b) 卡片流信息密集 (c) 类 Pinterest | 待 UI 提案 | 阶段 4 | PRD Q2 |
 | D4 | 同步导入后是否自动进"稍后读" | (a) 不自动 (b) 自动 | (a) | F17 / F16 | PRD Q3 |
-| ~~D5~~ | ~~弹幕摘要开启范围~~ | **已定（2026-11-26）**：F4 降 P1；M0 先做 10–20 条三方案对比（V11），主人盲评后再定是否进 M2 | ✅ | PRD §14.6-2 |
+| ~~D5~~ | ~~弹幕摘要开启范围~~ | **已定（2026-11-26）**：**不做弹幕**。F4 移出 V1，PRD/ARCH 已删相关范围与数据字段 | ✅ | PRD §5.3 N21 |
 | D6 | AI 处理时机 | (a) 入库即处理 (b) 空闲批量 (c) 两者结合 | (c) | 阶段 6 队列 | PRD Q5 |
 | ~~D7~~ | ~~§3.2 作息是否属实~~ | **已定（2026-11-26）**：改为普通用户视角的典型用法，标注不作设计依据 | ✅ | PRD §14.6-5 |
 | ~~D8~~ | ~~P0/P1 是排序还是分期~~ | **已定（2026-11-26）**：压缩为 M0 验证 / M1 MVP / M2 完善管理 / M3 历史迁移；P0/P1 只表示价值优先度 | ✅ | PRD §11.4 |
@@ -152,7 +152,7 @@
 |---|---|---|---|---|---|
 | 6.1 | M0：FTS5 中文检索验证 | DEV | `packages/core/src/search/` | todo | 5.4 |
 | 6.2 | M0：Android 分享接收 | DEV | `apps/mobile/src/platform/` | todo | 5.1 |
-| 6.3 | M0：B站解析器 + 弹幕聚合 | DEV | `packages/core/src/parsers/bilibili/` | todo | 5.2 |
+| 6.3 | M0：B站解析器（不含弹幕） | DEV | `packages/core/src/parsers/bilibili/` | todo | 5.2 |
 | 6.4 | M0：YouTube 解析器 | DEV | `packages/core/src/parsers/youtube/` | todo | 5.2 |
 | 6.5 | M0：DeepSeek Provider + 结构化输出 | DEV | `packages/core/src/ai/` | todo | 5.2 |
 | 6.6 | M0：B站二维码登录端到端 | DEV | `packages/core/src/auth/bilibili/` | todo | 5.2 |

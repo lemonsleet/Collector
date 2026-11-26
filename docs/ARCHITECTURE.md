@@ -29,7 +29,7 @@ collector-app/
 
 `packages/core` 保持**零平台依赖**（不 import `expo-*`、不 import `react-native`）带来三个收益：
 
-1. **可单测** —— 解析器、弹幕聚合、搜索、AI 编排都能在 Node 里跑 Jest，不需要模拟器
+1. **可单测** —— 解析器、搜索、AI 编排都能在 Node 里跑 Jest，不需要模拟器
 2. **未来可迁移** —— 若后续要加服务端同步或桌面端，领域逻辑直接复用
 3. **降低 RN 升级风险** —— 核心逻辑不绑定 RN 版本
 
@@ -92,8 +92,8 @@ AI Provider 做成可插拔接口，保留 OpenAI-compatible 与本地 Ollama �
 
 实测证明字幕路线走不通，转录服务没有存在价值：
 
-- **Bilibili 字幕需登录**，但**弹幕可匿名获取**（实测单视频 1200 条 / 126 KB XML）
-  → 弹幕聚合 + 简介足以产出高可信摘要，**无需服务端**
+- **Bilibili 字幕需登录**；弹幕虽可匿名获取，**但 V1 已决定不做弹幕**（2026-11-26，见 PRD §5.3 N21）
+  → 摘要素材只用标题 + 简介，**仍然无需服务端**
 - **YouTube 字幕受 PoToken 墙限制**，本机 yt-dlp 全部 client 实测失败
   → 字幕不作为 V1 依赖；元数据走官方 Data API，**无需服务端**
 
@@ -128,7 +128,6 @@ items(
   title, author_name, cover_url, cover_path,
   published_at, duration_sec,
   body_text,               -- B站简介 / YouTube描述 / 网页正文
-  danmaku_text,            -- B站弹幕聚合文本
   transcript,              -- 预留（YouTube 字幕，V5）
   summary, summary_source,
   category_id, notes,      -- notes = 用户备注（最可靠的语义来源）
@@ -166,7 +165,6 @@ items_fts USING fts5(title, body_text, danmaku_text, summary, notes, tokenize='t
 
 | 值 | 来源 | 可信度 | UI |
 |---|---|---|---|
-| `danmaku` | B站弹幕 + 简介 | 高 | 常规「AI 摘要」 |
 | `transcript` | 字幕 | 高 | 常规「AI 摘要」 |
 | `web` | 网页正文 | 高 | 常规「AI 摘要」 |
 | `image` | 视觉描述 | 高 | 常规「AI 描述」 |
@@ -188,7 +186,7 @@ items_fts USING fts5(title, body_text, danmaku_text, summary, notes, tokenize='t
 
 | 平台 | 接口 | 鉴权 | 摘要素材 |
 |---|---|---|---|
-| Bilibili | `x/web-interface/view?bvid=` | 匿名 | 标题 + 简介 + **弹幕** |
+| Bilibili | `x/web-interface/view?bvid=` | 匿名 | 标题 + 简介 |
 | YouTube | Data API v3 `videos.list` | 官方 OAuth（同步时） | 标题 + 描述 |
 | 网页 | fetch + 正文抽取 | 无 | 标题 + 正文 |
 | 图片 | 本地文件 | 无 | 视觉描述 |
@@ -225,7 +223,12 @@ qrcode/generate → App 渲染二维码 → qrcode/poll 轮询
 
 ⚠️ **风控**：串行请求 + 200~400 ms 间隔 + 指数退避，遇 412/429 退避重试。
 
-### 4.3 Bilibili 弹幕聚合（摘要质量的关键）
+### 4.3 Bilibili 弹幕聚合 —— ⛔ V1 不实现（2026-11-26 决定）
+
+> **结论**：不实现。下面保留的是设计记录与实测结论，供将来评估时复用。
+>
+> 理由（M0 实测）：① 只有 B站 有弹幕，YouTube/网页/图片都没有；② `x/v1/dm/list.so` 在 20 分钟内约 20 次请求后全返回 **412**，必须缓存 + 限速 ≥2 s/条 + 降级；③ 返回**非全量**（平台标称 6641 条，实际 3600 条）；④ A/B 对比显示「+弹幕」与「仅标题+简介」**互有胜负**——简介为空时弹幕能防止模型编造，简介充足时弹幕反而挤掉日期等硬信息。
+> 详见 `docs/M0-VERIFICATION.md` §8.2。
 
 ```
 输入: 弹幕 XML（<d p="time,type,...">文本</d>）
