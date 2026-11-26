@@ -10,7 +10,7 @@
 | 0 | 团队与规范初始化 | ✅ done | — |
 | 1 | 需求分析 | ✅ done | 自动（已交付，待主人过目） |
 | 2 | 产品方案确认 | 🔶 待人工确认 | **人工确认** |
-| 3 | 技术架构设计 | ⏳ todo | **人工确认** |
+| 3 | 技术架构设计 | 🔶 待人工确认 | **人工确认** |
 | 4 | UI 设计 | ⏳ todo | 自动 |
 | 5 | 开发准备 | ⏳ todo | 自动 |
 | 6 | 模块开发 | ⏳ todo | **V1 范围人工确认** |
@@ -145,13 +145,13 @@
 
 | # | 任务 | Owner | 文件所有权 | 状态 |
 |---|---|---|---|---|
-| 3.1 | 数据模型定稿 | MAIN | `docs/ARCHITECTURE.md` | todo |
-| 3.2 | 接口规范（解析器 / 仓储 / AI Provider） | MAIN | `docs/ARCHITECTURE.md` | todo |
-| 3.3 | 模块划分与依赖方向 | MAIN | `docs/ARCHITECTURE.md` | todo |
-| 3.4 | 技术选型终稿 | MAIN | `docs/ARCHITECTURE.md` | todo |
+| 3.1 | 数据模型定稿 | MAIN | `docs/ARCHITECTURE.md` | ✅ done（§3） |
+| 3.2 | 接口规范（解析器 / 仓储 / AI Provider） | MAIN | `docs/ARCHITECTURE.md` | ✅ done（§9） |
+| 3.3 | 模块划分与依赖方向 | MAIN | `docs/ARCHITECTURE.md` | ✅ done（§10） |
+| 3.4 | 技术选型终稿 | MAIN | `docs/ARCHITECTURE.md` | ✅ done（§11） |
 
 **产出**：`docs/ARCHITECTURE.md` 定稿
-**门禁**：提交后**停下**，等人工确认。
+**门禁**：架构定稿已交付（2026-11-26），停下等人工确认。
 
 ---
 

@@ -3,7 +3,8 @@
 > Collector App 技术架构与设计决策。
 > **本文档记录「为什么这样选」，不是「怎么实现」。** 实现细节在代码里。
 >
-> 状态：阶段 3 待人工确认。标 ⏳ 的部分表示尚未拍板。
+> 状态：**阶段 3 定稿，待人工确认**（2026-11-26）。标 ⏳ 的部分表示尚未拍板。
+> 定稿部分：§3 数据模型、§9 接口规范、§10 模块划分与依赖方向、§11 技术选型终稿；§4 采集管线保留为流程说明。
 > **证据等级约定（阶段 1 追加）**：本文每条结论必须能回答"是怎么知道的"——`实测`（本机跑过并有数据）/ `官方文档`（读过文档）/ `推断`（由实测推导）/ `空白`（无依据）。
 > 已由 1.3 复核标出证据缺口与三处架构空洞，见 `docs/PRD.md` §14.2。**不要把"读过文档"当成"试过"。**
 
@@ -100,80 +101,129 @@ AI Provider 做成可插拔接口，保留 OpenAI-compatible 与本地 Ollama �
 **架构上仍留 Provider 抽象**，若后续要做定时增量同步（Android 后台任务不可靠，
 需要常开机器），届时再起一个只负责"定时拉取 + 推送"的轻量服务，职责单一。
 
-## 3. 数据模型
+## 3. 数据模型（阶段 3 定稿）
 
-### 3.1 三条正交的归属轴
+> 定稿依据：PRD §14.7（分类两层、L1 固定）、§7.5（软删可撤销）、§7.6（导出带 schemaVersion）。
 
-这是本项目最关键的设计决策。三者**不混在一列**：
+### 3.1 三条正交归属轴（不变）
 
 | 轴 | 字段 | 取值 | 维护方 | UI 呈现 |
 |---|---|---|---|---|
-| 来源平台 | `platform` | bilibili / youtube / web / image | 系统自动 | 平台收藏夹（**视图**） |
-| 主题分类 | `category_id` | 技术/学习/娱乐/生活/灵感/待定 + 用户自建 | AI 建议 + 人工确认 | 分类 Tab / 筛选 chips |
-| 用户收藏夹 | `folders` | 稍后读 / AI学习 / 2026要看 | 用户手动 | 收藏夹 Tab |
+| 来源平台 | `platform` | bilibili / youtube / web / image / note | 系统自动 | 平台视图（M2） |
+| 主题分类 | `category_l1` + `category_l2_id` | L1 固定 7 类；L2 用户自建一层 | AI 建议 + 人工确认 | 分类浏览（M2） |
+| 用户收藏夹 | `folders` | 用户手动 | 用户 | 收藏夹（M2） |
 
-**平台收藏夹是视图，不落 `folder_items`**：
+平台收藏夹是**视图**（`WHERE platform=?`），不落 `folder_items`。
 
-- `收藏夹Tab → B站` ≡ `WHERE platform = 'bilibili'`
-- 用户的收藏夹可以跨平台 —— 这才是用户真正的价值
-- 平台收藏夹与用户收藏夹不会互相打架
-
-### 3.2 表结构
+### 3.2 表结构（SQLite）
 
 ```sql
--- 核心条目
+-- 元信息：schemaVersion / 迁移游标 / 导出格式版本
+schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
 items(
-  id, platform, source_item_id, url_canonical, url_raw,
-  content_type,            -- video | article | image | link | note
-  title, author_name, cover_url, cover_path,
-  published_at, duration_sec,
-  body_text,               -- B站简介 / YouTube描述 / 网页正文
-  transcript,              -- 预留（YouTube 字幕，V5）
-  summary, summary_source,
-  category_id, notes,      -- notes = 用户备注（最可靠的语义来源）
-  origin,                  -- JSON 数组 ['share','sync','manual']
-  status, saved_at, dedupe_hash
-)
--- 唯一索引: (platform, source_item_id) 与 (url_canonical)
+  id TEXT PRIMARY KEY,              -- uuidv7，时间有序，便于分页
+  platform TEXT NOT NULL,           -- bilibili|youtube|web|image|note
+  source_item_id TEXT,              -- bvid / videoId / NULL
+  url_canonical TEXT NOT NULL,      -- 归一化后唯一（短链已展开、追踪参数已剥离）
+  url_raw TEXT NOT NULL,
+  content_type TEXT NOT NULL,       -- video|article|image|note|link
+  title TEXT, author_name TEXT,
+  cover_url TEXT, cover_path TEXT,  -- cover_path 为私有目录相对路径
+  published_at INTEGER, duration_sec INTEGER,   -- 有才写，没有就 NULL（YouTube oEmbed 无时长）
+  body_text TEXT,                   -- 简介/正文，入库截断 20KB
+  summary TEXT,
+  summary_source TEXT,              -- web|meta|user_note|none（V1 只有这四种）
+  notes TEXT,                       -- 用户备注，最可靠的语义来源
+  category_l1 TEXT,                 -- 受控 7 类之一，默认 NULL=待定
+  category_l2_id TEXT,              -- 引用 categories.id，可空
+  origin TEXT NOT NULL,             -- JSON 数组 ['share','sync','manual']
+  status TEXT NOT NULL,             -- pending_enrich|ready|failed
+  saved_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER,               -- 软删；NULL=在库。M1 就写，M2 才有回收站 UI
+  dedupe_hash TEXT                  -- 内容指纹，软提示不自动合并
+);
+CREATE UNIQUE INDEX ux_items_canonical ON items(url_canonical);
+CREATE UNIQUE INDEX ux_items_source ON items(platform, source_item_id)
+  WHERE source_item_id IS NOT NULL;
+CREATE INDEX ix_items_saved ON items(saved_at DESC);
+CREATE INDEX ix_items_deleted ON items(deleted_at);
+CREATE INDEX ix_items_category ON items(category_l1, category_l2_id);
 
-folders(id, name, kind('system'|'user'), platform_scope, icon, color, sort_order)
-folder_items(folder_id, item_id, added_at)
-categories(id, name, parent_id, is_system)
-tags(id, name, kind('ai'|'user'|'system'), usage_count)
-item_tags(item_id, tag_id, source('ai'|'user'), confidence)
-sources(id, platform, label, auth_state, credential_ref, last_sync_at)
-sync_state(source_id, remote_collection_id, cursor, last_item_id, status, last_error)
-enrich_jobs(id, item_id, kind, state, attempts, last_error)
-item_source_meta(item_id, key, value_json)
-embeddings(item_id, chunk, model, vector)   -- V5
+categories(id TEXT PRIMARY KEY, l1 TEXT NOT NULL, name TEXT NOT NULL, is_system INTEGER NOT NULL DEFAULT 0);
+  -- 只存 L2；L1 是受控枚举（代码常量），不给用户新建
 
--- 全文检索
-items_fts USING fts5(title, body_text, summary, notes, tokenize='trigram')
+folders(id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+folder_items(folder_id TEXT NOT NULL, item_id TEXT NOT NULL, added_at INTEGER NOT NULL,
+  PRIMARY KEY(folder_id, item_id),
+  FOREIGN KEY(folder_id) REFERENCES folders(id) ON DELETE CASCADE,
+  FOREIGN KEY(item_id) REFERENCES items(id) ON DELETE CASCADE);
+
+tags(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL);
+  -- kind: system（受控词表种子）| ai（AI 提议，confirmed=0 进待确认队列）| user
+item_tags(item_id TEXT NOT NULL, tag_id TEXT NOT NULL, source TEXT NOT NULL,
+  confidence REAL, confirmed INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY(item_id, tag_id),
+  FOREIGN KEY(item_id) REFERENCES items(id) ON DELETE CASCADE,
+  FOREIGN KEY(tag_id) REFERENCES tags(id) ON DELETE CASCADE);
+
+enrich_jobs(id TEXT PRIMARY KEY, item_id TEXT NOT NULL, kind TEXT NOT NULL,
+  state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+  next_run_at INTEGER, last_error TEXT,
+  FOREIGN KEY(item_id) REFERENCES items(id) ON DELETE CASCADE);
+
+item_source_meta(item_id TEXT NOT NULL, key TEXT NOT NULL, value_json TEXT NOT NULL,
+  PRIMARY KEY(item_id, key));
+
+-- M3 才用：账号与同步游标
+sources(id TEXT PRIMARY KEY, platform TEXT NOT NULL, credential_ref TEXT, auth_state TEXT, last_sync_at INTEGER);
+sync_state(source_id TEXT NOT NULL, remote_collection_id TEXT NOT NULL, cursor TEXT, status TEXT, last_error TEXT,
+  PRIMARY KEY(source_id, remote_collection_id));
 ```
 
-### 3.3 三层去重
+### 3.3 全文索引与查询路由
 
-1. **canonical URL** —— `url_canonical` UNIQUE
-2. **平台源 ID** —— `(platform, source_item_id)` UNIQUE
-3. **内容指纹** —— `dedupe_hash`，软提示不自动合并
+```sql
+CREATE VIRTUAL TABLE items_fts USING fts5(
+  title, summary, notes, body_text, tokenize='trigram');
+-- rowid = items.rowid；写入/更新/软删时同步（触发器或仓储层双写，二选一，实现时定）
+```
 
-分享路径与同步路径会撞上同一条内容，因此 `origin` 是**数组**而非单值。
-
-### 3.4 摘要可信度分级
-
-`summary_source` 的取值直接驱动 UI 上的可信度标识：
-
-| 值 | 来源 | 可信度 | UI |
+| 查询长度 | 通路 | 列范围 | 排序 |
 |---|---|---|---|
-| ~~`transcript`~~ | ~~字幕~~ | — | **V1 不做**（字幕路线已实测走不通） |
-| `web` | 网页正文 | 高 | 常规「AI 摘要」 |
-| ~~`image`~~ | ~~视觉描述~~ | — | **V1 不做**（图片只存图 + 缩略图 + 备注） |
-| `meta` | 仅标题 + 描述 | **低** | ⚠️「AI 推测」+ 灰角标 + 引导补充备注 |
-| `user_note` | 用户备注 | — | 📌 置顶显示 |
+| 1–2 字符（含英文 2 字母） | `LIKE` | title / summary / notes | 收藏时间倒序 |
+| ≥3 字符 | `MATCH` + `bm25` | 全部四列 | 命中列权重：summary/body > notes > title，同权重按 saved_at 倒序 |
 
-诚实暴露不确定性，同时用「补充备注」引导用户花 5 秒补一条 ——
-这一条备注往往比 AI 摘要更有用。
+- **两套分数不可比**：仓储层返回统一结果结构 `{itemId, matchedField, snippet}`,排序在应用层按 `matchedField` 权重做，不混用 bm25 与 LIKE 的原始分数。
+- 软删条目：查询一律带 `deleted_at IS NULL`；FTS 侧在删除时同步移除（或查询时 join 过滤，二选一）。
 
+### 3.4 迁移策略
+
+- 用 `PRAGMA user_version` 作为 schema 版本；迁移函数数组 `migrations[n]`，只增不改。
+- 每次迁移在事务内执行；失败回滚并保留 `schema_meta.last_error`，UI 显示可读错误页（不是白屏）。
+- **禁止**在迁移里删除列；需要废弃的列先停止写入，两个版本后再移除。
+
+### 3.5 导出格式（v1，M1 唯一跨批次契约）
+
+```json
+{
+  "schemaVersion": 1,
+  "exportedAt": 1732600000000,
+  "appVersion": "1.0.0",
+  "items": [{ "id": "...", "platform": "bilibili", "urlCanonical": "...", "title": "...",
+              "authorName": "...", "coverPath": "covers/ab12.jpg", "bodyText": "...",
+              "summary": "...", "summarySource": "meta", "notes": "...",
+              "categoryL1": "技术", "categoryL2": null, "tags": ["llm"],
+              "origin": ["share"], "savedAt": 1732500000 }],
+  "folders": [{ "id": "...", "name": "AI学习", "items": ["..."] }],
+  "categories": [{ "id": "...", "l1": "技术", "name": "前端" }]
+}
+```
+
+- **不含图片二进制**（已拍板）：`coverPath` 是相对路径，换机后可能失效，导出页必须明说。
+- 字段一旦发布只增不减；新增字段必须可选，导入器忽略未知字段。
+- 导入策略（M2）：按 `urlCanonical` 判重，冲突以本地为准，先预演计数再写入。
 ## 4. 采集管线
 
 ```
@@ -309,3 +359,146 @@ AI 输出 `{summary, category, tags[]}` → 校验 → 不在词表则同义词�
 | 7 | ~~图片视觉描述依赖哪个 Provider~~ | ✅ 已定（2026-11-26）：V1 不做视觉摘要，只存图 + 缩略图 + 备注 |
 | 8 | **B站 WBI 签名是否触碰"不实现签名逆向"红线** | ⏳ 待 V3 实测后决定（PRD §14.4-1） |
 | 9 | **分享接收实现路径**（expo-share-intent vs 自写 ACTION_SEND 桥） | ⏳ M0 前置验证（PRD §14.5 V1） |
+
+## 9. 接口规范（阶段 3 定稿）
+
+> 所有跨模块边界都是这里的接口；实现可以换，接口签名与错误语义不换。
+
+### 9.1 解析器（Parser）
+
+```ts
+interface ParserContext { http: HttpClient; now: () => number; }
+
+interface ParsedMeta {
+  platform: 'bilibili' | 'youtube' | 'web' | 'image';
+  sourceItemId: string | null;   // bvid / videoId
+  title: string | null;          // 允许 null：卡片走标题兜底顺序
+  authorName: string | null;
+  coverUrl: string | null;
+  durationSec: number | null;    // YouTube oEmbed 恒为 null
+  bodyText: string | null;       // 简介/正文，截断 20 KB
+  publishedAt: number | null;
+  extra: Record<string, string>; // 写入 item_source_meta
+}
+
+interface Parser {
+  readonly platform: ParsedMeta['platform'];
+  canHandle(url: URL): boolean;
+  canonicalize(url: URL): Promise<URL>;   // B站短链展开发生在这里
+  fetchMeta(url: URL, ctx: ParserContext): Promise<ParsedMeta>;
+}
+```
+
+| 错误 | 触发 | 调用方处理 |
+|---|---|---|
+| `ParseError.NotFound` | 404 / 平台已删除 | 保留 URL，`status=failed`，不重试 |
+| `ParseError.RateLimited` | 412 / 429 | 指数退避，最多 3 次，之后 `status=failed` 可手动重试 |
+| `ParseError.Network` | 超时 / DNS | 同上 |
+| `ParseError.Unsupported` | 无匹配解析器 | 按 `web` 通用处理 |
+
+**解析器不得抛裸 Error**：一律抛 `ParseError`，带 `kind` 与 `httpStatus`，便于 UI 给人话文案。
+
+### 9.2 仓储（Repository）
+
+```ts
+interface ItemRepo {
+  insertNew(input: NewItem): Promise<Item>;          // 命中 canonical 时返回已存在条目 + duplicated=true
+  getById(id: string): Promise<Item | null>;         // 默认过滤 deleted_at
+  listRecent(limit: number, after?: string): Promise<Item[]>;
+  search(query: SearchQuery): Promise<SearchResult[]>;
+  updateNotes(id: string, notes: string): Promise<void>;
+  softDelete(id: string): Promise<void>;             // M1：写 deleted_at + 立即从索引移除
+  restore(id: string): Promise<void>;                // 撤销用
+}
+
+interface SearchQuery { text: string; limit: number; }
+interface SearchResult { item: Item; matchedField: 'summary'|'body'|'notes'|'title'; snippet: string; }
+```
+
+- `SearchQuery.text` 的长度判定（1–2 字符 vs ≥3）**在仓储层内**做，UI 不感知通路。
+- `insertNew` 必须在一个事务内完成：判重 → 插入 → 建 enrich job。
+
+### 9.3 AI Provider
+
+```ts
+interface SummarizeInput {
+  platform: string; title: string | null; authorName: string | null;
+  durationSec: number | null; bodyText: string | null;
+}
+interface SummarizeOutput {
+  summary: string; categoryL1: CategoryL1; tags: string[];   // 已通过本地校验
+}
+interface AiProvider {
+  readonly id: 'deepseek' | 'openai-compatible';
+  testConnection(): Promise<TestResult>;   // 401/402/429/网络，四类分别返回
+  summarize(input: SummarizeInput, signal?: AbortSignal): Promise<SummarizeOutput>;
+}
+```
+
+**校验在 Provider 之后、落库之前**（M0 实测模型会输出词表外的「游戏」「影视」）：
+
+1. 解析 JSON 失败 → 重试 1 次 → 仍失败则 `status=failed`，**不写脏摘要**。
+2. `categoryL1` 归一化：同义词表映射；不在枚举 → `待定`。
+3. `tags` 只保留受控词表内的；词表外的写 `tags(kind='ai')` + `confirmed=0` 进待确认队列，**不参与筛选**。
+4. `summary` 超长截断到 120 字；空字符串视为失败。
+
+**Prompt 只喂素材，不喂判定规则**：可信度档位（≥80 字简介 = 高可信）由本地按素材长度判，不让模型自评。
+
+### 9.4 整理队列（Enrich Job）
+
+| 项 | 规则 |
+|---|---|
+| 状态机 | `pending → running → done / failed`；失败带 `attempts` 与 `next_run_at` |
+| 并发 | 串行 1（实测串行 0.9 条/秒，够 200 条约 4 分钟） |
+| 退避 | 1s → 4s → 16s，3 次后 `failed`，保留手动重试入口 |
+| 恢复 | 冷启动扫 `state IN (pending, running)` 全部重排（running 视为中断） |
+| 素材门槛 | 只有标题、无简介 → 仍生成，但 `summary_source=meta`（低可信角标） |
+
+## 10. 模块划分与依赖方向
+
+```
+packages/core/                 纯 TS，零平台依赖（可 Node 单测）
+├─ entities/                   Item / Folder / Tag / CategoryL1 类型与不变量
+├─ canonical/                  URL 归一化、短链规则、IDN 解码、追踪参数剥离
+├─ parsers/                    Parser 接口 + bilibili / youtube / web（HTTP 由注入的 HttpClient 提供）
+├─ search/                     SearchQuery 构造、命中列权重排序、snippet 生成
+├─ ai/                         Prompt 模板、JSON 校验、同义词归一、受控词表
+└─ export/                     导出 schema v1 的序列化与校验
+
+apps/mobile/
+├─ app/                        expo-router 路由（P1–P7）
+├─ src/data/                   SQLite 仓储实现、迁移、FTS 双写
+├─ src/platform/               share-intent / file-system / secure-store / http 适配器
+├─ src/state/                  Zustand：feed、search、jobs
+└─ src/ui/                     组件与设计令牌（阶段 4 出规范）
+```
+
+**依赖方向铁律**
+
+| 规则 | 检查方式 |
+|---|---|
+| `packages/core` 禁止 import `expo-*`、`react-native`、`react` | ESLint `no-restricted-imports` + CI |
+| `core/parsers` 不直接 `fetch`，只接受注入的 `HttpClient` | 类型层面强制 |
+| `apps/mobile/src/data` 只依赖 `core/entities` 与 `core/export`，不依赖 UI | 目录约定 + review |
+| UI 不直接写 SQL，只调仓储 | review |
+| 平台适配器（share/file/secure-store）只在 `src/platform` 出现 | grep 检查 |
+
+## 11. 技术选型终稿
+
+| 项 | 版本 / 选择 | 依据 |
+|---|---|---|
+| Expo SDK | **57.0.34** | M0 实测可编译可运行；SDK 58 虽已发布，但未做兼容验证，**阶段 3 不升** |
+| React Native | 0.86.3 | 随 SDK 57 |
+| TypeScript | strict | 项目规范 |
+| 路由 | expo-router | 深链直达详情（分享唤起） |
+| 状态 | Zustand | 轻量，单人可维护 |
+| 样式 | NativeWind v4 | 阶段 4 用 |
+| 数据库 | expo-sqlite（内置 SQLite 3.50.3，FTS5 默认开） | M0 桌面基线：1000 条 / 20 MB 文本，FTS 0.7–3.3 ms |
+| 分享接收 | **expo-share-intent 8.0.1 + 本地补丁** | 9.x 需 SDK 58；8.0.1 有游标崩溃缺陷，已 patch + patch-package 固化 |
+| 文件 | expo-file-system（legacy API） | 收到分享立即复制到私有目录（实测 36 ms） |
+| 密钥 | expo-secure-store | Key / 未来 SESSDATA 只进设备安全存储 |
+| AI | DeepSeek chat completions（OpenAI 兼容，`response_format: json_object`） | M0：80/80 合法 JSON，p95 1.58 s，单条 ¥0.0007 |
+| ORM | **不引入** | FTS5 与聚合查询用 ORM 表达力不足 |
+| 服务端 | **无** | 数据只在本机；M3 同步也走客户端直连平台 |
+
+**明确不引入**：Drizzle（N4 语义搜索之外都不需要）、Redux、React Query（无服务端状态）、任何端侧模型。

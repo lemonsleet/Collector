@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### 阶段 3：技术架构定稿（2026-11-26）
+
+#### Added
+- `docs/ARCHITECTURE.md` §3 数据模型定稿：完整 SQLite DDL（items / categories / folders / tags / item_tags / enrich_jobs / sources / sync_state）、软删字段、FTS5 索引与查询路由、迁移策略、导出格式 v1。
+- §9 接口规范：Parser（含错误分类与 canonicalize 职责）、Repository（判重与事务边界）、AiProvider（JSON 校验与受控词表归一）、整理队列状态机。
+- §10 模块划分与依赖方向：`packages/core` 六大子模块、`apps/mobile` 四层、五条依赖铁律与检查方式。
+- §11 技术选型终稿：SDK 57.0.34 / RN 0.86.3 / expo-sqlite / share-intent 8.0.1+补丁 / DeepSeek 等，均带实测依据。
+
+#### Changed
+- 技术里程碑改名 T0–T5，与交付批次 M0–M3 区分。
+- 解析器新增 4 条真机得出的硬规则（短链展开、标题从 text 剥离、IDN 解码、图片立即复制）。
+
 ### 决定：V1 不做弹幕（2026-11-26）
 
 #### Removed
