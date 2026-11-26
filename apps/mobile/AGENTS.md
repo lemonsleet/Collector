@@ -1,3 +1,7 @@
+> **优先级说明**：本文件由 Expo 模板生成，仅补充 Expo/RN 的工程细节。
+> 与仓库根 `AGENTS.md` 冲突时，以根文件为准（角色权限、阶段门禁、安全与联网规则都在根文件里）。
+> 本文件里"去抓文档"一类建议，仍受根文件「对外请求需授权」约束。
+
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
 ## Expo has changed — do not trust your training data
