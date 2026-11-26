@@ -1,0 +1,52 @@
+# 依赖
+node_modules/
+.pnp
+.pnp.js
+
+# 构建产物
+dist/
+build/
+.expo/
+.expo-shared/
+*.tsbuildinfo
+next-env.d.ts
+
+# 原生构建
+apps/mobile/android/
+apps/mobile/ios/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# 环境变量与密钥 —— 只允许提交占位符
+.env
+.env.*
+!.env.example
+*.keystore
+
+# 本地数据库与导出
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+/exports/
+
+# 编辑器与系统
+.vscode/*
+!.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# 日志
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# DSH 会话与临时文件
+.dsh/

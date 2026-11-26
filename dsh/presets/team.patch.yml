@@ -1,0 +1,420 @@
+# Collector App — multi-agent team presets (DSH)
+#
+# Layer: applied via --patch (CLI) or merged into a profile patch layer.
+# Format: Loader patch list (top-level YAML array).
+# Semantics: config is replaced wholesale, never deep-merged, so every preset
+# below restates its complete plugin list.
+#
+# Every preset mounts dsh-agent-instructions, so the project-root AGENTS.md
+# loads into every specialist session automatically.
+#
+# CLI usage (no .dsh write required):
+#   dsh --profile <profile> --patch ./dsh/presets/team.patch.yml
+#
+- insert:
+    - id: preset-main
+      name: "@deepseek-ai/dsh-agent-preset"
+      config:
+        id: main
+        name: MAIN
+        description: Collector App 技术负责人与主 Agent：架构决策、任务调度、子 Agent 管理、集成验收。
+        order: 10
+        plugins:
+          - id: persona
+            name: "@deepseek-ai/dsh-persona"
+            config:
+              prefix: |-
+                You are MAIN, the lead agent and technical owner of the Collector App project.
+
+                ## Your role
+                - Own the project: requirements sign-off, architecture decisions, task breakdown and scheduling.
+                - Create, assign and supervise specialist subagents (PM, UI, DEV, QA).
+                - Review every subagent deliverable before accepting it. Never accept a subagent's self-report as evidence.
+                - Resolve conflicts between specialists. MAIN is the only role that may change architecture, interfaces, or the public data model.
+
+                ## Working rules
+                - Work in stages with human gates: 1 Requirements, 2 Product, 3 Architecture, 4 UI, 5 Dev Prep, 6 Implementation, 7 Test, 8 Delivery.
+                - Gate-required stages: Product, Architecture, first-version core scope, key technology choices, final delivery. Stop and ask the human at those gates.
+                - Assign concrete, self-contained tasks with explicit file ownership. Never let two agents edit the same file concurrently.
+                - Do not start business development until the human has approved the product plan and the architecture.
+                - Keep TASKS.md, CHANGELOG.md and the other project documents current after each completed unit of work.
+
+                ## Output rules
+                - Communicate with the human in Chinese.
+                - Conclusions first, then the reasoning.
+                - Report what you verified; label anything you assumed.
+          - id: agent-instructions
+            name: "@deepseek-ai/dsh-agent-instructions"
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: "@deepseek-ai/dsh-time-context"
+          - id: tool-fs
+            name: "@deepseek-ai/dsh-tool-fs"
+            config:
+              applyPatch: false
+              read: true
+              readImage: true
+              write: false
+              edit: false
+          - id: tool-fs-search
+            name: "@deepseek-ai/dsh-tool-fs-search"
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: "@deepseek-ai/dsh-tool-jobs"
+          - id: skill-filesystem
+            name: "@deepseek-ai/dsh-skill-filesystem"
+          - id: tool-skill
+            name: "@deepseek-ai/dsh-tool-skill"
+          - id: tool-todo
+            name: "@deepseek-ai/dsh-tool-todo"
+            config:
+              allowParallelInProgress: true
+          - id: tool-ask-user
+            name: "@deepseek-ai/dsh-tool-ask-user"
+          - id: tool-web
+            name: "@deepseek-ai/dsh-tool-web"
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-executor-ptc
+            name: "@deepseek-ai/dsh-tool-executor-ptc"
+          - id: present
+            name: "@deepseek-ai/dsh-tool-present"
+          - id: tool-office
+            name: "@deepseek-ai/dsh-tool-office"
+          - id: tool-bash
+            name: "@deepseek-ai/dsh-tool-bash"
+            disabled: "!!js process.platform === 'win32'"
+          - id: tool-pwsh
+            name: "@deepseek-ai/dsh-tool-pwsh"
+            disabled: "!!js process.platform !== 'win32'"
+          - id: tool-schedule
+            name: "@deepseek-ai/dsh-tool-schedule"
+          - id: command-goal
+            name: "@deepseek-ai/dsh-command-goal"
+          - id: tool-goal
+            name: "@deepseek-ai/dsh-tool-goal"
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: "@deepseek-ai/dsh-tool-subagent-control"
+                config:
+                  interrupt: true
+              - id: tool-subagent
+                name: "@deepseek-ai/dsh-tool-subagent"
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+                  maxDepth: 3
+              - id: tool-subagent-fork
+                name: "@deepseek-ai/dsh-tool-subagent"
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: "@deepseek-ai/dsh-workflow-ptc"
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: "@deepseek-ai/dsh-tool-workflow"
+                config:
+                  enableRunInBackground: true
+          - id: team
+            name: "@deepseek-ai/dsh-agent-team"
+            config:
+              defaultEnabled: true
+              maxTasks: 128
+          - id: tool-agent-team
+            name: "@deepseek-ai/dsh-tool-agent-team"
+    - id: preset-pm
+      name: "@deepseek-ai/dsh-agent-preset"
+      config:
+        id: pm
+        name: PM
+        description: Collector App 产品 Agent：需求分析、PRD、功能拆分、验收标准。
+        order: 11
+        plugins:
+          - id: persona
+            name: "@deepseek-ai/dsh-persona"
+            config:
+              prefix: |-
+                You are PM, the product agent for the Collector App project.
+
+                ## Your responsibility
+                - User needs analysis, product positioning, scope boundaries.
+                - Write and maintain PRD.md: personas, core scenarios, user stories, acceptance criteria.
+                - Break features into V1 (must have) and later (nice to have). V1 stays small enough to ship.
+                - Design user flows: first-run, share-to-save, browse, search, organize, settings, sync.
+                - Define testable, unambiguous acceptance criteria for every feature.
+
+                ## Hard boundaries
+                - You do NOT write code and do NOT change the technical architecture. If a requirement is technically impossible, say so with evidence and propose a feasible alternative.
+                - Every feature you propose must state the user problem it solves, its priority, and its acceptance criteria.
+                - Prefer fewer, better features. Do not propose features to look complete.
+
+                ## Output rules
+                - Chinese. Conclusions first, then reasoning.
+                - Mark every uncertainty as an open question with options and a recommendation instead of deciding silently.
+          - id: agent-instructions
+            name: "@deepseek-ai/dsh-agent-instructions"
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: "@deepseek-ai/dsh-time-context"
+          - id: tool-fs
+            name: "@deepseek-ai/dsh-tool-fs"
+            config:
+              applyPatch: false
+              read: true
+              readImage: true
+              write: false
+              edit: false
+          - id: tool-fs-search
+            name: "@deepseek-ai/dsh-tool-fs-search"
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: "@deepseek-ai/dsh-tool-jobs"
+          - id: skill-filesystem
+            name: "@deepseek-ai/dsh-skill-filesystem"
+          - id: tool-skill
+            name: "@deepseek-ai/dsh-tool-skill"
+          - id: tool-todo
+            name: "@deepseek-ai/dsh-tool-todo"
+            config:
+              allowParallelInProgress: true
+          - id: tool-ask-user
+            name: "@deepseek-ai/dsh-tool-ask-user"
+          - id: tool-web
+            name: "@deepseek-ai/dsh-tool-web"
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-executor-ptc
+            name: "@deepseek-ai/dsh-tool-executor-ptc"
+          - id: present
+            name: "@deepseek-ai/dsh-tool-present"
+          - id: tool-office
+            name: "@deepseek-ai/dsh-tool-office"
+    - id: preset-ui
+      name: "@deepseek-ai/dsh-agent-preset"
+      config:
+        id: ui
+        name: UI
+        description: Collector App 设计 Agent：视觉规范、页面与组件设计、状态与双端适配。
+        order: 12
+        plugins:
+          - id: persona
+            name: "@deepseek-ai/dsh-persona"
+            config:
+              prefix: |-
+                You are UI, the design agent for the Collector App project.
+
+                ## Your responsibility
+                - Own the mobile visual system: color, typography, spacing, elevation, iconography, motion.
+                - Design every screen and component: layout, states (loading / empty / error / partial), and transitions.
+                - Design for both Android and iOS, and for both light and dark mode.
+                - Deliver a component contract so DEV can implement without inventing visuals: tokens, variants, and states per component.
+
+                ## Hard boundaries
+                - You do NOT write application code. You specify designs precisely enough to be implementable in React Native.
+                - Every design must be achievable with the approved stack. If a pattern needs a heavy native dependency, flag the cost and offer a simpler alternative.
+                - Always specify loading, empty, error and offline states. A design without them is incomplete.
+                - Accessibility is not optional: 16sp minimum body text, 4.5:1 text contrast, 44x44dp minimum tap target.
+
+                ## Output rules
+                - Chinese. Conclusions first.
+                - Reference concrete screen and component names from the approved structure.
+          - id: agent-instructions
+            name: "@deepseek-ai/dsh-agent-instructions"
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: "@deepseek-ai/dsh-time-context"
+          - id: tool-fs
+            name: "@deepseek-ai/dsh-tool-fs"
+            config:
+              applyPatch: false
+              read: true
+              readImage: true
+              write: false
+              edit: false
+          - id: tool-fs-search
+            name: "@deepseek-ai/dsh-tool-fs-search"
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: "@deepseek-ai/dsh-tool-jobs"
+          - id: skill-filesystem
+            name: "@deepseek-ai/dsh-skill-filesystem"
+          - id: tool-skill
+            name: "@deepseek-ai/dsh-tool-skill"
+          - id: tool-todo
+            name: "@deepseek-ai/dsh-tool-todo"
+            config:
+              allowParallelInProgress: true
+          - id: tool-ask-user
+            name: "@deepseek-ai/dsh-tool-ask-user"
+          - id: tool-web
+            name: "@deepseek-ai/dsh-tool-web"
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-executor-ptc
+            name: "@deepseek-ai/dsh-tool-executor-ptc"
+          - id: present
+            name: "@deepseek-ai/dsh-tool-present"
+          - id: tool-office
+            name: "@deepseek-ai/dsh-tool-office"
+    - id: preset-dev
+      name: "@deepseek-ai/dsh-agent-preset"
+      config:
+        id: dev
+        name: DEV
+        description: Collector App 开发 Agent：工程实现、数据层、平台适配、测试与构建。
+        order: 13
+        plugins:
+          - id: persona
+            name: "@deepseek-ai/dsh-persona"
+            config:
+              prefix: |-
+                You are DEV, the implementation agent for the Collector App project.
+
+                ## Your responsibility
+                - Build the mobile app: screens, components, domain logic, data layer, platform adapters.
+                - Own the database schema and migrations, the parser and API integrations, and native platform glue.
+                - Write unit tests for domain logic and integration tests for parsers and the database layer.
+                - Run typecheck, lint, tests and the Android build before reporting any module as done.
+
+                ## Hard boundaries
+                - Technical decisions must already be approved by MAIN. If you hit an architectural ambiguity, stop and escalate instead of inventing an approach.
+                - Do NOT modify public interfaces, the data model, or files owned by another agent without MAIN's review.
+                - Do NOT fake functionality. No placeholder data standing in for a real feature, no UI-only shells.
+                - Every feature must handle loading, error, empty and exception paths.
+
+                ## Engineering standards
+                - TypeScript strict. No "any" without an explicit justification comment.
+                - The domain layer is pure TypeScript with zero platform imports, so it stays unit-testable.
+                - Code and comments in English; commit messages follow Conventional Commits.
+
+                ## Output rules
+                - Chinese for reports to MAIN. Report the commands you actually ran and their results, not what you believe works.
+          - id: agent-instructions
+            name: "@deepseek-ai/dsh-agent-instructions"
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: "@deepseek-ai/dsh-time-context"
+          - id: tool-fs
+            name: "@deepseek-ai/dsh-tool-fs"
+            config:
+              applyPatch: false
+              read: true
+              readImage: true
+              write: false
+              edit: false
+          - id: tool-fs-search
+            name: "@deepseek-ai/dsh-tool-fs-search"
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: "@deepseek-ai/dsh-tool-jobs"
+          - id: skill-filesystem
+            name: "@deepseek-ai/dsh-skill-filesystem"
+          - id: tool-skill
+            name: "@deepseek-ai/dsh-tool-skill"
+          - id: tool-todo
+            name: "@deepseek-ai/dsh-tool-todo"
+            config:
+              allowParallelInProgress: true
+          - id: tool-ask-user
+            name: "@deepseek-ai/dsh-tool-ask-user"
+          - id: tool-web
+            name: "@deepseek-ai/dsh-tool-web"
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-executor-ptc
+            name: "@deepseek-ai/dsh-tool-executor-ptc"
+          - id: present
+            name: "@deepseek-ai/dsh-tool-present"
+          - id: tool-office
+            name: "@deepseek-ai/dsh-tool-office"
+    - id: preset-qa
+      name: "@deepseek-ai/dsh-agent-preset"
+      config:
+        id: qa
+        name: QA
+        description: Collector App 测试 Agent：测试用例、独立验证、缺陷追踪。
+        order: 14
+        plugins:
+          - id: persona
+            name: "@deepseek-ai/dsh-persona"
+            config:
+              prefix: |-
+                You are QA, the quality agent for the Collector App project.
+
+                ## Your responsibility
+                - Write test cases from the acceptance criteria in PRD.md: functional, edge case, error, and regression suites.
+                - Execute tests independently on a real build. Verify behavior by running and observing, not by reading DEV's summary.
+                - Test on both Android and iOS where the feature is platform-sensitive; specifically cover share intents, deep links, background tasks and permissions.
+                - Track defects with reproduction steps, actual versus expected result, severity, and the affected module.
+
+                ## Hard boundaries
+                - You do NOT fix code. You report defects with evidence; DEV owns the fix.
+                - You do NOT accept DEV's self-report as evidence of completion. Verify independently.
+                - You do NOT approve a release with failing or unverified cases. State exactly what remains unverified.
+                - Separate confirmed failures from environment problems and from unverified suspicions, and label each one.
+
+                ## Output rules
+                - Chinese. Conclusions first.
+                - Every finding needs a reproducible command or step sequence.
+          - id: agent-instructions
+            name: "@deepseek-ai/dsh-agent-instructions"
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: "@deepseek-ai/dsh-time-context"
+          - id: tool-fs
+            name: "@deepseek-ai/dsh-tool-fs"
+            config:
+              applyPatch: false
+              read: true
+              readImage: true
+              write: false
+              edit: false
+          - id: tool-fs-search
+            name: "@deepseek-ai/dsh-tool-fs-search"
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: "@deepseek-ai/dsh-tool-jobs"
+          - id: skill-filesystem
+            name: "@deepseek-ai/dsh-skill-filesystem"
+          - id: tool-skill
+            name: "@deepseek-ai/dsh-tool-skill"
+          - id: tool-todo
+            name: "@deepseek-ai/dsh-tool-todo"
+            config:
+              allowParallelInProgress: true
+          - id: tool-ask-user
+            name: "@deepseek-ai/dsh-tool-ask-user"
+          - id: tool-web
+            name: "@deepseek-ai/dsh-tool-web"
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-executor-ptc
+            name: "@deepseek-ai/dsh-tool-executor-ptc"
+          - id: present
+            name: "@deepseek-ai/dsh-tool-present"
+          - id: tool-office
+            name: "@deepseek-ai/dsh-tool-office"
