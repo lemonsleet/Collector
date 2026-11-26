@@ -11,7 +11,7 @@
 | 1 | 需求分析 | ✅ done | 自动（已交付，待主人过目） |
 | 2 | 产品方案确认 | 🔶 待人工确认 | **人工确认** |
 | 3 | 技术架构设计 | ✅ done | **人工确认（2026-11-26 通过）** |
-| 4 | UI 设计 | 🔄 doing | 自动 |
+| 4 | UI 设计 | ✅ done | 自动（2026-11-26 交付） |
 | 5 | 开发准备 | ⏳ todo | 自动 |
 | 6 | 模块开发 | ⏳ todo | **V1 范围人工确认** |
 | 7 | 测试与修复 | ⏳ todo | 自动 |
@@ -159,10 +159,10 @@
 
 | # | 任务 | Owner | 文件所有权 | 状态 |
 |---|---|---|---|---|
-| 4.1 | 设计令牌（色彩/字号/间距/圆角/阴影/动效） | UI | `docs/ui/design-tokens.md` | todo |
-| 4.2 | 页面清单与布局骨架 | UI | `docs/ui/screens.md` | todo |
-| 4.3 | 组件规格（含四态：加载/空/错误/离线） | UI | `docs/ui/components.md` | todo |
-| 4.4 | 深色模式与双端适配说明 | UI | `docs/ui/adaptive.md` | todo |
+| 4.1 | 设计令牌（色彩/字号/间距/圆角/阴影/动效） | UI | `docs/ui/SPEC.md` | ✅ done |
+| 4.2 | 页面清单与布局骨架 | UI | `docs/ui/SCREENS.md` | ✅ done |
+| 4.3 | 组件规格（含四态：加载/空/错误/离线） | UI | `docs/ui/COMPONENTS.md` | ✅ done |
+| 4.4 | 深色模式与双端适配说明 | UI | `docs/ui/SPEC.md` §暗色 + `SCREENS.md` 双端差异 | ✅ done |
 
 ---
 
