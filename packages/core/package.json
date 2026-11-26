@@ -1,0 +1,21 @@
+{
+  "name": "@collector/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Collector App domain layer: platform-free TypeScript, consumed as source by Metro (ARCHITECTURE §10).",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "files": [
+    "src"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint --config ../../eslint.config.mjs .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^3.2.7"
+  }
+}

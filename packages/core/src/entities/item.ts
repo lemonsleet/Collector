@@ -1,0 +1,77 @@
+import type { CategoryL1 } from "./category";
+
+/**
+ * Source platform (ARCHITECTURE §3.1 / `items.platform`).
+ * Platform collections are views (WHERE platform = ?), never folder_items rows.
+ */
+export type Platform = "bilibili" | "youtube" | "web" | "image" | "note";
+
+/** Content shape, maps to `items.content_type`. */
+export type ContentType = "video" | "article" | "image" | "note" | "link";
+
+/**
+ * Summary provenance, V1 has exactly four values (ARCHITECTURE §3.2
+ * `items.summary_source`). "none" means no summary yet.
+ */
+export type SummarySource = "web" | "meta" | "user_note" | "none";
+
+export const SUMMARY_SOURCE_VALUES = [
+  "web",
+  "meta",
+  "user_note",
+  "none",
+] as const satisfies readonly SummarySource[];
+
+/** How the item was collected; stored as a JSON array in `items.origin`. */
+export type ItemOrigin = "share" | "sync" | "manual";
+
+export const ITEM_ORIGIN_VALUES = [
+  "share",
+  "sync",
+  "manual",
+] as const satisfies readonly ItemOrigin[];
+
+/** Enrichment state, maps to `items.status`. */
+export type ItemStatus = "pending_enrich" | "ready" | "failed";
+
+export const ITEM_STATUS_VALUES = [
+  "pending_enrich",
+  "ready",
+  "failed",
+] as const satisfies readonly ItemStatus[];
+
+/**
+ * One collected item, camelCase domain view.
+ *
+ * snake_case <-> camelCase mapping lives in apps/mobile/src/data (stage 6);
+ * core must not know about SQLite.
+ *
+ * `deletedAt` is a soft delete: NULL = visible. M1 already writes it,
+ * the recycle-bin UI arrives in M2 (ARCHITECTURE §3.2).
+ */
+export interface Item {
+  readonly id: string;
+  readonly platform: Platform;
+  readonly sourceItemId: string | null;
+  readonly urlCanonical: string;
+  readonly urlRaw: string;
+  readonly contentType: ContentType;
+  readonly title: string | null;
+  readonly authorName: string | null;
+  readonly coverUrl: string | null;
+  readonly coverPath: string | null;
+  readonly publishedAt: number | null;
+  readonly durationSec: number | null;
+  readonly bodyText: string | null;
+  readonly summary: string | null;
+  readonly summarySource: SummarySource | null;
+  readonly notes: string | null;
+  readonly categoryL1: CategoryL1 | null;
+  readonly categoryL2Id: string | null;
+  readonly origin: readonly ItemOrigin[];
+  readonly status: ItemStatus;
+  readonly savedAt: number;
+  readonly updatedAt: number;
+  readonly deletedAt: number | null;
+  readonly dedupeHash: string | null;
+}

@@ -1,0 +1,27 @@
+{
+  "name": "collector-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Collector App monorepo: Expo mobile app + platform-free core domain library",
+  "workspaces": [
+    "apps/mobile",
+    "packages/core"
+  ],
+  "engines": {
+    "node": ">=20.19.4"
+  },
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "format": "prettier --write apps/mobile/src apps/mobile/metro.config.js packages/core \"*.{json,mjs,cjs}\"",
+    "format:check": "prettier --check apps/mobile/src apps/mobile/metro.config.js packages/core \"*.{json,mjs,cjs}\""
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.2",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript-eslint": "^8.74.0"
+  }
+}

@@ -12,7 +12,7 @@
 | 2 | 产品方案确认 | 🔶 待人工确认 | **人工确认** |
 | 3 | 技术架构设计 | ✅ done | **人工确认（2026-11-26 通过）** |
 | 4 | UI 设计 | ✅ done | 自动（2026-11-26 交付） |
-| 5 | 开发准备 | ⏳ todo | 自动 |
+| 5 | 开发准备 | ✅ done | 自动（2026-11-26） |
 | 6 | 模块开发 | ⏳ todo | **V1 范围人工确认** |
 | 7 | 测试与修复 | ⏳ todo | 自动 |
 | 8 | 最终交付 | ⏳ todo | **人工确认** |
@@ -170,11 +170,11 @@
 
 | # | 任务 | Owner | 文件所有权 | 状态 |
 |---|---|---|---|---|
-| 5.1 | Expo SDK 57 工程初始化 + Git | DEV | `apps/mobile/` `packages/core/` | todo |
-| 5.2 | `packages/core` 包骨架与构建配置 | DEV | `packages/core/` | todo |
-| 5.3 | 目录分层与 lint / typecheck / test 配置 | DEV | `apps/mobile/` `packages/core/` | todo |
-| 5.4 | 数据库 schema 与迁移框架 | DEV | `apps/mobile/src/data/` | todo |
-| 5.5 | `docs/ui/` → 组件实现对齐 | UI + DEV | 见各自目录 | todo |
+| 5.1 | Expo SDK 57 工程初始化 + Git | DEV | `apps/mobile/` `packages/core/` | ✅ done（npm workspaces） |
+| 5.2 | `packages/core` 包骨架与构建配置 | DEV | `packages/core/` | ✅ done（六模块 + vitest） |
+| 5.3 | 目录分层与 lint / typecheck / test 配置 | DEV | `apps/mobile/` `packages/core/` | ✅ done（ESLint 10 flat + Prettier + strict） |
+| 5.4 | 数据库 schema 与迁移框架 | DEV | `apps/mobile/src/data/` | ✅ done（12 表 / 5 索引 / FTS5） |
+| 5.5 | `docs/ui/` → 组件实现对齐 | UI + DEV | 见各自目录 | todo（阶段 6 随页面实现） |
 
 ---
 

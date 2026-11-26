@@ -14,8 +14,8 @@ import * as FS from "expo-file-system/legacy";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useShareIntent, type ShareIntent } from "expo-share-intent";
+import { runDbSelfTest, type DbSelfTest } from "./src/data/selftest";
 
-const BOOT_AT = Date.now();
 const RECHECK_AFTER_MS = 5 * 60 * 1000;
 const SHARE_DIR = FS.documentDirectory + "shares/";
 
@@ -65,7 +65,12 @@ export default function App() {
     resetOnBackground: false,
   });
   const [items, setItems] = useState<Received[]>([]);
+  const [dbTest, setDbTest] = useState<DbSelfTest | null>(null);
   const lastKey = useRef("");
+
+  useEffect(() => {
+    void runDbSelfTest().then((r) => { console.log('[DB_SELFTEST] ' + JSON.stringify(r)); setDbTest(r); });
+  }, []);
 
   useEffect(() => {
     if (!hasShareIntent) return;
@@ -144,6 +149,15 @@ export default function App() {
       <StatusBar style="dark" />
       <Text style={styles.h1}>Collector M0 · 分享接收探针</Text>
       <Text style={styles.sub}>ready={String(isReady)} hasIntent={String(hasShareIntent)}</Text>
+      {dbTest ? (
+        <Text style={dbTest.error ? styles.bad : styles.ok}>
+          DB 自检: sqlite {dbTest.sqliteVersion} · 表 {dbTest.tables} · FTS {dbTest.ftsTrigram ? "OK" : "FAIL"} ·
+          机器学习={dbTest.longQueryRows} 索引={dbTest.shortQueryRows} LIKE={dbTest.likeFallbackRows} ·
+          {String(dbTest.error ?? "")}
+        </Text>
+      ) : (
+        <Text style={styles.kv}>DB 自检: 运行中…</Text>
+      )}
       {error ? <Text style={styles.err}>error: {error}</Text> : null}
 
       <Pressable style={styles.btn} onPress={() => { lastKey.current = ""; resetShareIntent(); }}>
@@ -158,7 +172,7 @@ export default function App() {
             <View key={it.key + idx} style={styles.card}>
               <Text style={styles.cardTitle}>#{items.length - idx} · {it.type}</Text>
               <Text style={styles.kv}>收到时间: {new Date(it.at).toLocaleTimeString()}</Text>
-              <Text style={styles.kv}>分享→渲染: {it.renderMs != null ? it.renderMs + " ms" : "测量中…"}</Text>
+              <Text style={styles.kv}>分享→渲染: {it.renderMs !== undefined ? it.renderMs + " ms" : "测量中…"}</Text>
               {it.webUrl ? <Text style={styles.kv}>webUrl: {it.webUrl}</Text> : null}
               {it.text ? <Text style={styles.kv}>text: {it.text.slice(0, 200)}</Text> : null}
               {it.meta ? <Text style={styles.kv}>meta: {JSON.stringify(it.meta)}</Text> : null}
