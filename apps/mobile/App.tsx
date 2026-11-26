@@ -69,7 +69,7 @@ export default function App() {
 
       <ScrollView style={styles.list}>
         {log.length === 0 ? (
-          <Text style={styles.empty}>等待系统分享…\n（从 B站 / YouTube / Chrome / 相册分享一条进来）</Text>
+          <Text style={styles.empty}>{"等待系统分享…\n（从 B站 / YouTube / Chrome / 相册分享一条进来）"}</Text>
         ) : (
           log.map((it, i) => (
             <View key={i} style={styles.card}>

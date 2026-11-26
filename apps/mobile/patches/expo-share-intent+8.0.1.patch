@@ -1,0 +1,37 @@
+diff --git a/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt b/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
+index ff5b100..a96b83b 100644
+--- a/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
++++ b/node_modules/expo-share-intent/android/src/main/java/expo/modules/shareintent/ExpoShareIntentModule.kt
+@@ -66,13 +66,26 @@ class ExpoShareIntentModule : Module() {
+                     "filePath" to instance?.getAbsolutePath(uri),
+                 )
+             }
+-            val queryResult: Cursor = resolver.query(uri, null, null, null, null)!!
+-            queryResult.moveToFirst()
+-            val fileName = queryResult.getString(queryResult.getColumnIndex(OpenableColumns.DISPLAY_NAME))
+-            val fileSize = queryResult.getString(queryResult.getColumnIndex(OpenableColumns.SIZE))
+-            queryResult.close()
++            // PATCHED (M0): resolver.query() may legitimately return null or an empty cursor
++            // (unresolvable content:// URI, revoked grant). Ignoring moveToFirst() crashed the app
++            // with CursorIndexOutOfBoundsException. See docs/M0-VERIFICATION.md.
++            val queryResult: Cursor? = resolver.query(uri, null, null, null, null)
++            var fileName: String? = null
++            var fileSize: String? = null
++            if (queryResult != null) {
++                try {
++                    if (queryResult.moveToFirst()) {
++                        val nameIdx = queryResult.getColumnIndex(OpenableColumns.DISPLAY_NAME)
++                        val sizeIdx = queryResult.getColumnIndex(OpenableColumns.SIZE)
++                        if (nameIdx >= 0) fileName = queryResult.getString(nameIdx)
++                        if (sizeIdx >= 0) fileSize = queryResult.getString(sizeIdx)
++                    }
++                } finally {
++                    queryResult.close()
++                }
++            }
+ 
+-            val mimeType = resolver.getType(uri)!!
++            val mimeType = resolver.getType(uri) ?: "application/octet-stream"
+ 
+             var mediaWidth: String? = null;
+             var mediaHeight: String? = null;

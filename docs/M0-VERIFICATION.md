@@ -7,7 +7,7 @@
 
 | # | M0 验证项 | 状态 | 说明 |
 |---|---|---|---|
-| ① | Android 分享接收可靠性 | ⏳ 待真机 | 需要你在手机上装 dev-client 实测 |
+| ① | Android 分享接收可靠性 | 🔄 合成 intent 已通过，待真实 App 分享 | 见 §6；发现并修复一个原生崩溃 |
 | ② | B站 / YouTube 链接取元数据 | ⏳ 待授权联网 | 涉及对外请求 |
 | ③ | AI 摘要质量 | ⏳ 待授权联网 | 涉及 DeepSeek 调用与费用 |
 | ④ | **SQLite 搜索能否满足需求** | ✅ **桌面基线完成**（本文） | 待真机复测 |
@@ -82,3 +82,48 @@
 # 最坏情况扫描成本
 & "<python>" tools/m0/worst_case2.py
 ```
+
+## 6. ① 真机分享接收（2026-11-26 进行中）
+
+设备：Xiaomi 2201122C（小米 12），Android 15 / API 35，arm64-v8a，页大小 4096。
+被测包：`app.collector.m0` release（JS 内嵌）。
+
+### 6.1 合成 intent 结果（adb am start 注入，等价于系统分享发出的 Intent）
+
+| # | 注入内容 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | `text/plain` + 标题 + `https://b23.tv/AbCdEf` | ✅ `type=weburl`，`webUrl` 正确抽出 | screen3.png |
+| 2 | 冷启动 + `text/plain` + 裸 B站长链 | ✅ `type=weburl`，`am start -W` **COLD TotalTime 360 ms** | screen4.png |
+| 3 | `text/plain` 无链接的纯文本 | ✅ `type=text`，`webUrl=null`，落入"笔记"路径 | screen5.png |
+| 4 | `image/png` + 相册 `content://` | ✅ 冷启动接收正常（TotalTime 333 ms） | — |
+| 5 | 同上，**App 已在前台时再分享一次** | ❌ **原生崩溃** → 修复后 ✅ 不再崩（同 pid 存活） | crash buffer |
+
+### 6.2 发现的原生崩溃（P0，已修复）
+
+```
+FATAL EXCEPTION: main
+android.database.CursorIndexOutOfBoundsException: Index 0 requested, with a size of 0
+  at expo.modules.shareintent.ExpoShareIntentModule$Companion.getFileInfo(ExpoShareIntentModule.kt:71)
+  at ...handleShareIntent(...)
+  at ...OnNewIntent$1.invoke(...)
+```
+
+- **触发条件**：App 已在前台/后台运行，用户再从相册分享一张图 → 整个 App 崩溃（分享动作丢失）。
+- **根因**：`expo-share-intent@8.0.1` 的 `getFileInfo()` 调完 `query()` 后**忽略 `moveToFirst()` 的返回值**，游标为空（URI 无法解析 / 授权不足）时直接 `getString()`。
+- **修复**：判空 + 判 `moveToFirst()` + 列索引 `>= 0` 才取值；`getType()` 加空值兜底。补丁已用 `patch-package` 固化：`apps/mobile/patches/expo-share-intent+8.0.1.patch`，`postinstall` 自动应用。
+- **验证**：重装后重复同样的 warm 分享，进程 pid 不变、无 crash。
+
+**这不是小概率**：任何"内容提供者查不到该 URI"的分享都会命中（相册被清理、权限被撤销、第三方 App 传私有 URI）。
+
+### 6.3 还没做的（需要真人点两下）
+
+| 项 | 为什么必须人工 |
+|---|---|
+| 真实的 B站 / YouTube / Chrome 分享 | 要进对应 App 点"分享"，MIUI 禁止 adb 注入输入事件（`INJECT_EVENTS`），自动化不了 |
+| 真实相册分享 | 同上；且要验证真实 `content://` 授权下是否也会崩（补丁已覆盖，但需要一次真实回归） |
+| 16 KB 页设备 | 本机页大小 4096，覆盖不到该风险 |
+
+### 6.4 结论（阶段性）
+
+分享接收的**技术链路成立**（Intent 过滤、singleTask、URL 抽取、冷启动 360 ms），但**上游库有一个会崩 App 的缺陷**，用了就得长期背补丁。
+建议在阶段 3 取舍：① 继续用 `expo-share-intent` + patch-package（已验证可用）；② 自写 `ACTION_SEND` 原生桥（约 100 行 Kotlin，无外部缺陷但要多写代码）。
