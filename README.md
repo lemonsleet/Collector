@@ -42,16 +42,37 @@ Desktop 应用只读取 `$DSH_HOME/profiles/<name>/cordis.patch.yml`，不读 `-
 
 ### 角色
 
-| Preset | 角色 | 权限 |
-|---|---|---|
-| `main` | MAIN | 全部。唯一有权改架构 |
-| `pm` | PM | 只读工具 + 文档。仅可写 `docs/PRD.md` |
-| `ui` | UI | 只读工具 + 文档。仅可写 `docs/ui/` |
-| `dev` | DEV | 只读工具 + 文档。仅可写 `apps/` `packages/` |
-| `qa` | QA | 只读工具 + 文档。仅可写 `docs/qa/` |
+| Preset | 角色 | 文件读写 | 委派能力 |
+|---|---|---|---|
+| `main` | MAIN | 读写 | subagent + fork + workflow + Agent Team |
+| `pm` | PM | **只读** | 无 |
+| `ui` | UI | **只读** | 无 |
+| `dev` | DEV | 读写（含 shell / git） | 无 |
+| `qa` | QA | **只读** | 无 |
 
-> 专业角色的 `tool-fs` 为只读配置（`write: false`, `edit: false`），
-> 从工具层面防止越权改动他人模块。实际文件边界由 `AGENTS.md` 的角色权限表约束。
+**设计要点**
+
+- **只有 MAIN 能调度别人**。PM / UI / DEV / QA 都没有 `subagent` / `workflow` 工具，
+  专业 Agent 无法自行派生 Agent，调度权集中在一处，避免失控的递归派生。
+- **只读角色由工具层强制**，不只是文档约定：`tool-fs` 配置 `write: false`、`edit: false`，
+  PM / UI / QA 在机制上无法改动他人模块。
+- **`AGENTS.md` 自动加载**：每个 preset 都挂载 `dsh-agent-instructions`，
+  项目根 `AGENTS.md` 自动进入所有 Agent 会话，无需手动复制规范。
+- **Agent Team 已启用**（`defaultEnabled: true`），MAIN 通过 `team_task_*` 工具派发与跟踪任务。
+
+### 限制：profile 与 preset 的关系
+
+Agent preset 需要 `agent-preset-registry` 服务，该服务由 `dsh-web-app` bundle 提供。
+
+| Profile | 能否使用自定义 preset |
+|---|---|
+| `desktop`（当前 GUI） | ✅ 可以，但需把配置写入 `$DSH_HOME/profiles/desktop/cordis.patch.yml` |
+| `web` / CLI | ✅ 可以，用 `--patch` 直接指定，**无需写 `.dsh`** |
+| `headless` | ❌ 不行。该 bundle 明确不组合 preset roster |
+
+`--patch` 是**启动器参数**，只对 CLI 启动的进程生效；Desktop 应用只读 profile 目录里的
+`cordis.patch.yml`，不读启动参数。要在当前 GUI 会话里用上团队 preset，
+需把 `dsh/presets/team.patch.yml` 的内容并入 desktop profile 的 patch 层。
 
 ### 切换角色
 

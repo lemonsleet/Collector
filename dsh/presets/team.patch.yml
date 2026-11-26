@@ -8,6 +8,10 @@
 # Every preset mounts dsh-agent-instructions, so the project-root AGENTS.md
 # loads into every specialist session automatically.
 #
+# Only MAIN composes the delegation group (subagent / fork / workflow) and the
+# Agent Team service. Specialists are deliberately given no delegation tools so
+# a specialist can never spawn another specialist: MAIN is the only scheduler.
+#
 # CLI usage (no .dsh write required):
 #   dsh --profile <profile> --patch ./dsh/presets/team.patch.yml
 #
@@ -52,11 +56,11 @@
           - id: tool-fs
             name: "@deepseek-ai/dsh-tool-fs"
             config:
-              applyPatch: false
+              applyPatch: true
               read: true
               readImage: true
-              write: false
-              edit: false
+              write: true
+              edit: true
           - id: tool-fs-search
             name: "@deepseek-ai/dsh-tool-fs-search"
             config:
@@ -316,11 +320,11 @@
           - id: tool-fs
             name: "@deepseek-ai/dsh-tool-fs"
             config:
-              applyPatch: false
+              applyPatch: true
               read: true
               readImage: true
-              write: false
-              edit: false
+              write: true
+              edit: true
           - id: tool-fs-search
             name: "@deepseek-ai/dsh-tool-fs-search"
             config:
@@ -348,6 +352,12 @@
             name: "@deepseek-ai/dsh-tool-present"
           - id: tool-office
             name: "@deepseek-ai/dsh-tool-office"
+          - id: tool-bash
+            name: "@deepseek-ai/dsh-tool-bash"
+            disabled: "!!js process.platform === 'win32'"
+          - id: tool-pwsh
+            name: "@deepseek-ai/dsh-tool-pwsh"
+            disabled: "!!js process.platform !== 'win32'"
     - id: preset-qa
       name: "@deepseek-ai/dsh-agent-preset"
       config:
