@@ -3,6 +3,8 @@
 > 目标：确认 **Android 系统分享 → Collector App 能稳定收到链接 / 图片**，并量出"冷启动到卡片可见"的耗时。
 > 这是 M0 六项里唯一**必须真机**的一项，桌面做不了。
 
+> **⚠️ 2026-11-26 更新**：第 1–4 步（除手机侧）已由 MAIN 实际执行完毕，结论见 §8「实际执行记录」——**以 §8 为准**，上文保留为背景说明。
+
 ## 0. 你这台机器现在有什么、缺什么
 
 | 项 | 现状 | 结论 |
@@ -167,3 +169,65 @@ adb logcat -s ReactNativeJS:V expo-share-intent:V
 ## 7. 结果回填
 
 测完把结论写进 `docs/M0-VERIFICATION.md` 的 ① 行，并在 `docs/TASKS.md` 把 M0 ① 标为 done。
+
+## 8. 实际执行记录（2026-11-26，MAIN 已完成）
+
+### 8.1 环境落地
+
+| 项 | 实际结果 |
+|---|---|
+| JDK 17 | winget 安装需要管理员权限、卡住 → 改用**便携版 Temurin 17.0.21.1**：`E:\deepseek-harness\_tooling\jdk17\jdk-17.0.21.1+2`（不写系统环境变量，构建时临时注入） |
+| SDK 版本 | 最新模板是 SDK 58，**主动降到 SDK 57**（`--template blank-typescript@sdk-57`）以匹配架构文档：expo 57.0.34 / RN 0.86.3 |
+| expo-share-intent | **8.0.1**。9.0.0 要求 `expo ^58`，在 57 上装不上（npm ERESOLVE） |
+| Gradle 镜像 | 首次构建在 266 MB 的 `react-android-0.86.3-debug.aar` 上卡了 18 分钟 → 在 `android/build.gradle` 的 `buildscript` 与 `allprojects` 里加**阿里云镜像优先**，之后构建 4 分 51 秒成功 |
+| prebuild | ✅ 成功；`AndroidManifest.xml` 已含 `SEND` + `text/*` + `image/*`、`launchMode=singleTask`、`exported=true` |
+| 构建产物 | `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk`（129.7 MB，需 Metro）；`.../apk/release/app-release.apk`（内嵌 JS，**推荐用它测**） |
+
+### 8.2 手机侧（需要你做，约 2 分钟）
+
+**实测到的设备**：Xiaomi 2201122C（小米 12），Android 15 / API 35，arm64-v8a，页面大小 **4096**（不是 16 KB 页设备，所以 16 KB 对齐这条风险本次测不到）。
+
+**已被拦住的一步**：`adb install` 返回 `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user` —— MIUI/HyperOS 需要单独打开「USB 安装」。
+处理：设置 → 更多设置 → 开发者选项 → 打开 **「USB 安装」**（小米要求已登录小米账号、插 SIM 卡），然后重新执行下面的安装命令，**手机上会弹确认框，需要点"继续安装"**。
+
+
+```powershell
+# 1. 数据线连电脑，手机上「允许 USB 调试」
+adb devices                 # 看到 device 才算成功
+
+# 2. 装 release 包（内嵌 JS，不依赖 Metro）
+adb install -r apps\mobile\android\app\build\outputs\apk\release\app-release.apk
+```
+
+装好后桌面出现 **Collector M0**。
+
+### 8.3 四类分享实测（你来做，约 10 分钟）
+
+打开 App（会显示"等待系统分享…"），然后依次：
+
+| # | 操作 | 要记下 |
+|---|---|---|
+| 1 | B站 App → 任意视频 → 分享 → Collector M0 | 卡片上的 `webUrl` 是 `b23.tv` 短链还是 `bilibili.com/video/BV...`；"冷启动后 X 秒"是多少 |
+| 2 | YouTube App → 分享 | 同上，另记 `type` |
+| 3 | Chrome → 菜单 → 分享 | 是否有 `text`（标题） |
+| 4 | 相册 → 选 1 张图 → 分享 | 是否出现 `file: image/*`；**等 5 分钟再分享一次同一张图**，看还能不能读 |
+
+每次分享后点"清空 / 重置"再测下一条，这样能区分新收到了还是旧的残留。
+
+### 8.4 把结果给我
+
+直接回一段话就行，例如：
+
+> 1. B站收到 b23.tv，1.2 秒 2. YouTube 收到短链 3. Chrome 只有 URL 没有标题 4. 图片收到，5 分钟后重分享也能读
+
+我会据此判定 M0 ① 通过与否：**4/4 收到 + 冷启动 <3 s + 图片 5 分钟后仍可读**。任一项不过，按预案转自写 `ACTION_SEND` 原生桥。
+
+### 8.5 复现构建（如果需要）
+
+```powershell
+$env:JAVA_HOME="E:\deepseek-harness\_tooling\jdk17\jdk-17.0.21.1+2"
+$env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
+$env:NODE_ENV="production"
+cd apps\mobile\android
+cmd /c "gradlew.bat :app:assembleRelease --no-daemon --console=plain"
+```
