@@ -1,2 +1,6 @@
 *.sqlite
 *.sqlite-journal
+__pycache__/
+corpus.json
+dm_sample.txt
+*.pyc

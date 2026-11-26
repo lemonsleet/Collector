@@ -1,0 +1,298 @@
+[
+ {
+  "bvid": "BV1UByzzRE4K",
+  "use_danmaku": true,
+  "ok": true,
+  "ms": 917,
+  "json": {
+   "summary": "《蓝色星原：旅谣》公测PV，展示角色与玩法卖点，弹幕多为抽卡许愿和角色讨论，适合关注该游戏的玩家。",
+   "category": "游戏",
+   "tags": [
+    "游戏",
+    "工具测评",
+    "生活记录"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 1021,
+   "completion_tokens": 56,
+   "total_tokens": 1077,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   },
+   "prompt_cache_hit_tokens": 0,
+   "prompt_cache_miss_tokens": 1021
+  }
+ },
+ {
+  "bvid": "BV1wXyUzME25",
+  "use_danmaku": true,
+  "ok": true,
+  "ms": 1019,
+  "json": {
+   "summary": "考研政治选择题速成讲解，用解题技巧和排除法争取40分以上，适合冲刺阶段考生。",
+   "category": "学习",
+   "tags": [
+    "教程",
+    "面试",
+    "生活记录"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 899,
+   "completion_tokens": 42,
+   "total_tokens": 941,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   },
+   "prompt_cache_hit_tokens": 0,
+   "prompt_cache_miss_tokens": 899
+  }
+ },
+ {
+  "bvid": "BV1xvykzsEPv",
+  "use_danmaku": true,
+  "ok": true,
+  "ms": 1319,
+  "json": {
+   "summary": "一段约5分钟的宠物/动物趣味视频，多只猫（弹幕称'吴'）在笔记本旁对峙、互相威慑，配以三国、竞技等戏谑弹幕，属轻松娱乐向，信息量较薄。",
+   "category": "娱乐",
+   "tags": [
+    "生活记录",
+    "游戏"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 864,
+   "completion_tokens": 68,
+   "total_tokens": 932,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   },
+   "prompt_cache_hit_tokens": 0,
+   "prompt_cache_miss_tokens": 864
+  }
+ },
+ {
+  "bvid": "BV1fFy6z6En1",
+  "use_danmaku": true,
+  "ok": true,
+  "ms": 1383,
+  "json": {
+   "summary": "《人生一串》第四季第4集，走访若羌与芒市等边城烧烤，展现大漠与雨林交界处的饮食与生活。适合美食纪录片爱好者。",
+   "category": "娱乐",
+   "tags": [
+    "影视",
+    "生活记录"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 1114,
+   "completion_tokens": 55,
+   "total_tokens": 1169,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   },
+   "prompt_cache_hit_tokens": 0,
+   "prompt_cache_miss_tokens": 1114
+  }
+ },
+ {
+  "bvid": "BV1931AzhE1q",
+  "use_danmaku": true,
+  "ok": true,
+  "ms": 1154,
+  "json": {
+   "summary": "《狩》首曝PV与实机演示，展示多武器近战、跑酷与竞技玩法及多端互通，含测试招募；弹幕多质疑BGM授权与实机内容，信息偏宣传向。",
+   "category": "游戏",
+   "tags": [
+    "游戏",
+    "工具测评",
+    "生活记录"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 1097,
+   "completion_tokens": 68,
+   "total_tokens": 1165,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   },
+   "prompt_cache_hit_tokens": 0,
+   "prompt_cache_miss_tokens": 1097
+  }
+ },
+ {
+  "bvid": "BV1c7yzzgENf",
+  "use_danmaku": true,
+  "ok": true,
+  "ms": 1149,
+  "json": {
+   "summary": "一段约4分钟的搞笑混剪，借西游师徒外壳堆砌大量影视台词、游戏音效和网络梗，弹幕普遍吐槽要素过多、内容杂乱，娱乐向但信息密度低。",
+   "category": "娱乐",
+   "tags": [
+    "影视",
+    "游戏",
+    "生活记录"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 881,
+   "completion_tokens": 62,
+   "total_tokens": 943,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   },
+   "prompt_cache_hit_tokens": 0,
+   "prompt_cache_miss_tokens": 881
+  }
+ },
+ {
+  "bvid": "BV1A2yZzAEyq",
+  "use_danmaku": true,
+  "ok": true,
+  "ms": 1223,
+  "json": {
+   "summary": "王者荣耀对局中客户端渲染bug导致画面卡死、疑似人机接管，UP主借机展示后续操作，弹幕吐槽系统制裁与掉线机制，适合该游戏玩家围观。",
+   "category": "游戏",
+   "tags": [
+    "游戏",
+    "踩坑",
+    "生活记录"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 1026,
+   "completion_tokens": 62,
+   "total_tokens": 1088,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   },
+   "prompt_cache_hit_tokens": 0,
+   "prompt_cache_miss_tokens": 1026
+  }
+ },
+ {
+  "bvid": "BV1J1ykzmEub",
+  "use_danmaku": true,
+  "ok": true,
+  "ms": 808,
+  "json": {
+   "summary": "UP主试玩解谜游戏《Her Tree 1》，展示衔尾蛇、九宫格等谜题关卡与解谜过程，并提及Steam售价，适合想了解该游戏或观看解谜实况的观众。",
+   "category": "游戏",
+   "tags": [
+    "游戏",
+    "教程",
+    "工具测评"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 914,
+   "completion_tokens": 69,
+   "total_tokens": 983,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   },
+   "prompt_cache_hit_tokens": 0,
+   "prompt_cache_miss_tokens": 914
+  }
+ },
+ {
+  "bvid": "BV1xzy2zMExY",
+  "use_danmaku": true,
+  "ok": true,
+  "ms": 1329,
+  "json": {
+   "summary": "以新闻素材梳理美国两党互斗与特朗普相关言论，涉及中期选举、股市、油价及AI基建，偏时政吐槽向。",
+   "category": "娱乐",
+   "tags": [
+    "影视",
+    "生活记录",
+    "理财"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 1326,
+   "completion_tokens": 50,
+   "total_tokens": 1376,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   },
+   "prompt_cache_hit_tokens": 0,
+   "prompt_cache_miss_tokens": 1326
+  }
+ },
+ {
+  "bvid": "BV1Vhsm69EuN",
+  "use_danmaku": true,
+  "ok": true,
+  "ms": 849,
+  "json": {
+   "summary": "《镇魂街》第五季PV，展示曹焱兵成王之路与王国组织新危机，含火龙王、炎杀神等名场面和电吉他配乐，适合粉丝追番参考。",
+   "category": "娱乐",
+   "tags": [
+    "影视",
+    "音乐",
+    "游戏"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 975,
+   "completion_tokens": 62,
+   "total_tokens": 1037,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   },
+   "prompt_cache_hit_tokens": 0,
+   "prompt_cache_miss_tokens": 975
+  }
+ },
+ {
+  "bvid": "BV1UByzzRE4K",
+  "use_danmaku": false,
+  "ok": true,
+  "ms": 1288,
+  "json": {
+   "summary": "《蓝色星原：旅谣》公测PV，用送、美、抓、玩四个卖点展示角色与玩法，并公布11月26日公测及下载入口，适合关注该游戏的玩家。",
+   "category": "游戏",
+   "tags": [
+    "游戏",
+    "工具测评"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 267,
+   "completion_tokens": 63,
+   "total_tokens": 330,
+   "prompt_tokens_details": {
+    "cached_tokens": 128
+   },
+   "prompt_cache_hit_tokens": 128,
+   "prompt_cache_miss_tokens": 139
+  }
+ },
+ {
+  "bvid": "BV1wXyUzME25",
+  "use_danmaku": false,
+  "ok": true,
+  "ms": 1304,
+  "json": {
+   "summary": "考研政治选择题速成视频，宣称3小时帮助选择题保底40分，配套《帕拉迪宇》资料，适合冲刺阶段考生。",
+   "category": "学习",
+   "tags": [
+    "教程",
+    "面试"
+   ]
+  },
+  "tokens": {
+   "prompt_tokens": 214,
+   "completion_tokens": 47,
+   "total_tokens": 261,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   },
+   "prompt_cache_hit_tokens": 0,
+   "prompt_cache_miss_tokens": 214
+  }
+ }
+]

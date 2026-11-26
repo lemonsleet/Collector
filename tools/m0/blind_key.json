@@ -1,0 +1,42 @@
+{
+ "BV1UByzzRE4K": {
+  "X": "C_clean",
+  "Y": "B_raw",
+  "Z": "A_meta"
+ },
+ "BV1wXyUzME25": {
+  "X": "A_meta",
+  "Y": "B_raw",
+  "Z": "C_clean"
+ },
+ "BV1xvykzsEPv": {
+  "X": "C_clean",
+  "Y": "A_meta",
+  "Z": "B_raw"
+ },
+ "BV1fFy6z6En1": {
+  "X": "A_meta",
+  "Y": "B_raw",
+  "Z": "C_clean"
+ },
+ "BV1931AzhE1q": {
+  "X": "B_raw",
+  "Y": "C_clean",
+  "Z": "A_meta"
+ },
+ "BV1c7yzzgENf": {
+  "X": "C_clean",
+  "Y": "B_raw",
+  "Z": "A_meta"
+ },
+ "BV1A2yZzAEyq": {
+  "X": "A_meta",
+  "Y": "C_clean",
+  "Z": "B_raw"
+ },
+ "BV1xzy2zMExY": {
+  "X": "A_meta",
+  "Y": "C_clean",
+  "Z": "B_raw"
+ }
+}
