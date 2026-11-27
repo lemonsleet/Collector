@@ -16,6 +16,7 @@ import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { appHttpClient } from "../../../src/data/http";
+import { t } from "../../../src/i18n/copy";
 import { useBilibiliStore } from "../../../src/state/bilibiliStore";
 import { Button, IconButton, QrCode } from "../../../src/ui/components";
 import { error, success } from "../../../src/ui/haptics";
@@ -333,6 +334,9 @@ export default function BilibiliLoginScreen() {
         )}
 
         <Text className="mt-4 text-center text-meta text-ink-subtle">
+          {t.bilibili.login.advancedHint}
+        </Text>
+        <Text className="mt-2 text-center text-meta text-ink-subtle">
           扫码只用于读取收藏夹，不会修改你的 B站 账号。
         </Text>
         <Text className="mt-1 text-center text-meta text-ink-subtle">

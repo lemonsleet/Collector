@@ -70,6 +70,7 @@ function RootStack() {
         <Stack.Screen name="settings/ai" />
         <Stack.Screen name="settings/bilibili" />
         <Stack.Screen name="settings/bilibili/login" />
+        <Stack.Screen name="settings/bilibili/folders" />
         <Stack.Screen name="settings/bilibili/import" />
         <Stack.Screen name="settings/bilibili/import-progress" />
         <Stack.Screen

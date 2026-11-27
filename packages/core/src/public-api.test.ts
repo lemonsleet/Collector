@@ -38,6 +38,12 @@ describe("public API surface (stage 6 A slice)", () => {
     expect(typeof core.fetchFavoritePage).toBe("function");
     expect(typeof core.importFavoriteFolder).toBe("function");
     expect(typeof core.mapFavoriteMedia).toBe("function");
+    expect(typeof core.fetchFolderAnonymously).toBe("function");
+    expect(typeof core.fetchAnonymousFavoritePage).toBe("function");
+    expect(typeof core.resolveBilibiliFolderLink).toBe("function");
+    expect(typeof core.parseBilibiliFolderLink).toBe("function");
+    expect(typeof core.BilibiliFolderPrivateError).toBe("function");
+    expect(typeof core.BilibiliFolderLinkError).toBe("function");
     expect(typeof core.encodeQr).toBe("function");
     expect(core.BILIBILI_QR_POLL_INTERVAL_MS).toBe(2000);
     expect(core.FAV_PAGE_SIZE).toBe(20);

@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { BilibiliImportRun } from "../../../src/data/bilibiliImport";
+import { t } from "../../../src/i18n/copy";
 import { useBilibiliImportStore } from "../../../src/state/bilibiliImportStore";
 import { useIsOffline } from "../../../src/state/network";
 import { Button, IconButton } from "../../../src/ui/components";
@@ -14,6 +15,10 @@ import { layout } from "../../../src/ui/tokens";
  * The run lives in the import store, so this screen is a pure projection: leaving
  * it does not stop anything, and coming back shows the same snapshot. A paused
  * run keeps its counters and can continue from the persisted page cursor.
+ *
+ * A private folder pauses with its own reason: 继续导入 after making it public is
+ * the primary action, and the QR screen is offered only as the private-folder
+ * alternative (never as an automatic prompt).
  */
 export default function BilibiliImportProgressScreen() {
   const router = useRouter();
@@ -46,22 +51,22 @@ export default function BilibiliImportProgressScreen() {
       <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
         <View className="h-14 flex-row items-center px-2">
           <IconButton icon="chevron-back" label="返回" onPress={goBack} />
-          <Text className="text-heading text-ink">导入收藏夹</Text>
+          <Text className="text-heading text-ink">{t.bilibili.progress.title}</Text>
         </View>
         <View className="flex-1 items-center justify-center px-8">
-          <Text className="text-label text-ink">没有正在进行的导入</Text>
+          <Text className="text-label text-ink">{t.bilibili.progress.noRunTitle}</Text>
           <Text className="mt-1 text-center text-meta text-ink-subtle">
-            先选择一个收藏夹，再开始导入。
+            {t.bilibili.progress.noRunBody}
           </Text>
           <View className="mt-4 w-full">
-            <Button label="选择收藏夹" block onPress={chooseAgain} />
+            <Button label={t.bilibili.progress.noRunAction} block onPress={chooseAgain} />
           </View>
         </View>
       </View>
     );
   }
 
-  const folderTitle = run.folders[run.currentIndex]?.title ?? "收藏夹";
+  const folderTitle = run.folders[run.currentIndex]?.title ?? t.bilibili.linkImport.untitledFolder;
   const ratio = run.totalItems > 0 ? Math.min(1, run.processed / run.totalItems) : 0;
   const running = run.phase === "running";
   const paused = run.phase === "paused";
@@ -72,7 +77,11 @@ export default function BilibiliImportProgressScreen() {
       <View className="h-14 flex-row items-center px-2">
         <IconButton icon="chevron-back" label="离开" onPress={goBack} />
         <Text className="text-heading text-ink">
-          {done ? "导入完成" : paused ? "导入已暂停" : "导入收藏夹"}
+          {done
+            ? t.bilibili.progress.doneTitle
+            : paused
+              ? t.bilibili.progress.pausedTitle
+              : t.bilibili.progress.title}
         </Text>
       </View>
 
@@ -86,7 +95,7 @@ export default function BilibiliImportProgressScreen() {
         {running ? (
           <>
             <View className="mt-2 rounded-xl border border-line bg-surface p-4">
-              <Text className="text-meta text-ink-subtle">正在导入</Text>
+              <Text className="text-meta text-ink-subtle">{t.bilibili.progress.running}</Text>
               <Text className="mt-1 text-title text-ink" numberOfLines={2}>
                 {folderTitle}
               </Text>
@@ -98,20 +107,18 @@ export default function BilibiliImportProgressScreen() {
                 <View style={{ flex: Math.max(0.0001, 1 - ratio) }} />
               </View>
               <Text className="mt-2 text-label text-ink" accessibilityLiveRegion="polite">
-                {"已导入 " + run.processed + " / 共 " + run.totalItems}
+                {t.bilibili.progress.progress(run.processed, run.totalItems)}
               </Text>
               <Text className="mt-1 text-meta text-ink-subtle">
-                {"第 " + Math.max(1, run.currentPage) + " 页 · 每页之间自动停顿 1.5 秒"}
+                {t.bilibili.progress.page(Math.max(1, run.currentPage))}
               </Text>
             </View>
 
-            <Text className="mt-3 text-meta text-ink-subtle">
-              可以离开此页，导入会在后台继续；下次回到这里能看到最新进度。
-            </Text>
+            <Text className="mt-3 text-meta text-ink-subtle">{t.bilibili.progress.leaveHint}</Text>
 
             <View className="mt-6">
               <Button
-                label={cancelling ? "正在停止…" : "停止导入"}
+                label={cancelling ? t.bilibili.progress.stopping : t.bilibili.progress.stop}
                 variant="secondary"
                 block
                 loading={cancelling}
@@ -125,11 +132,12 @@ export default function BilibiliImportProgressScreen() {
           <>
             <View className="mt-2 rounded-xl border border-line bg-surface p-4">
               <Text className="text-title text-ink">{pauseTitle(run)}</Text>
-              <Text className="mt-1 text-label text-ink-muted">
-                {run.pauseReason === "failed" ? (run.message ?? pauseHint(run)) : pauseHint(run)}
-              </Text>
+              <Text className="mt-1 text-label text-ink-muted">{pauseHint(run)}</Text>
+              {run.pauseReason === "failed" && run.message !== null ? (
+                <Text className="mt-1 text-meta text-ink-subtle">{run.message}</Text>
+              ) : null}
               <Text className="mt-2 text-meta text-ink-subtle">
-                {"已处理 " + run.processed + " / 共 " + run.totalItems}
+                {t.bilibili.progress.processed(run.processed, run.totalItems)}
               </Text>
             </View>
 
@@ -143,13 +151,13 @@ export default function BilibiliImportProgressScreen() {
               {run.pauseReason === "unauthorized" ? (
                 <>
                   <Button
-                    label="重新扫码登录"
+                    label={t.bilibili.progress.loginAgain}
                     block
                     onPress={() => router.push("/settings/bilibili/login")}
                   />
                   <View className="mt-2">
                     <Button
-                      label="登录后继续导入"
+                      label={t.bilibili.progress.continueAfterLogin}
                       variant="secondary"
                       block
                       disabled={offline}
@@ -157,17 +165,42 @@ export default function BilibiliImportProgressScreen() {
                     />
                   </View>
                 </>
-              ) : (
+              ) : run.pauseReason === "private" ? (
                 <>
                   <Button
-                    label={offline ? "离线，无法继续" : "继续导入"}
+                    label={
+                      offline
+                        ? t.bilibili.progress.offlineContinue
+                        : t.bilibili.progress.continueImport
+                    }
                     block
                     disabled={offline}
                     onPress={() => void resume()}
                   />
                   <View className="mt-2">
                     <Button
-                      label="重新选择收藏夹"
+                      label={t.bilibili.progress.privateLoginAction}
+                      variant="secondary"
+                      block
+                      onPress={() => router.push("/settings/bilibili/login")}
+                    />
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Button
+                    label={
+                      offline
+                        ? t.bilibili.progress.offlineContinue
+                        : t.bilibili.progress.continueImport
+                    }
+                    block
+                    disabled={offline}
+                    onPress={() => void resume()}
+                  />
+                  <View className="mt-2">
+                    <Button
+                      label={t.bilibili.progress.chooseAgain}
                       variant="secondary"
                       block
                       onPress={chooseAgain}
@@ -177,18 +210,16 @@ export default function BilibiliImportProgressScreen() {
               )}
             </View>
 
-            <Text className="mt-3 text-meta text-ink-subtle">
-              继续会从上次完成的页码之后开始；已导入的条目不会重复。
-            </Text>
+            <Text className="mt-3 text-meta text-ink-subtle">{t.bilibili.progress.resumeHint}</Text>
           </>
         ) : null}
 
         {run.phase === "cancelled" ? (
           <>
             <View className="mt-2 rounded-xl border border-line bg-surface p-4">
-              <Text className="text-title text-ink">已停止导入</Text>
+              <Text className="text-title text-ink">{t.bilibili.progress.cancelledTitle}</Text>
               <Text className="mt-1 text-label text-ink-muted">
-                已导入的条目都已保存，可以随时继续。
+                {t.bilibili.progress.cancelledBody}
               </Text>
             </View>
 
@@ -200,13 +231,20 @@ export default function BilibiliImportProgressScreen() {
 
             <View className="mt-6">
               <Button
-                label={offline ? "离线，无法继续" : "继续导入"}
+                label={
+                  offline ? t.bilibili.progress.offlineContinue : t.bilibili.progress.continueImport
+                }
                 block
                 disabled={offline}
                 onPress={() => void resume()}
               />
               <View className="mt-2">
-                <Button label="重新选择收藏夹" variant="secondary" block onPress={chooseAgain} />
+                <Button
+                  label={t.bilibili.progress.chooseAgain}
+                  variant="secondary"
+                  block
+                  onPress={chooseAgain}
+                />
               </View>
             </View>
           </>
@@ -215,9 +253,9 @@ export default function BilibiliImportProgressScreen() {
         {done ? (
           <>
             <View className="mt-2 rounded-xl border border-line bg-surface p-4">
-              <Text className="text-title text-ink">导入完成</Text>
+              <Text className="text-title text-ink">{t.bilibili.progress.doneTitle}</Text>
               <Text className="mt-1 text-label text-ink-muted">
-                {"处理了 " + run.processed + " 条，其中 " + run.invalid + " 条已失效。"}
+                {t.bilibili.progress.doneBody(run.processed, run.invalid)}
               </Text>
             </View>
 
@@ -230,14 +268,13 @@ export default function BilibiliImportProgressScreen() {
             <View className="mt-6 rounded-xl border border-line bg-surface p-4">
               {/* TODO(M2): once the folder UI lands, add this batch's item ids to
                   folder_items in one transaction instead of a disabled button. */}
-              <Text className="text-label text-ink">加入我的分类</Text>
+              <Text className="text-label text-ink">{t.bilibili.progress.categoryTitle}</Text>
               <Text className="mt-1 text-meta text-ink-subtle">
-                「我的分类」在 M2
-                开放，届时可以一次把这批条目放进去。现在它们都在平台分类「B站」下。
+                {t.bilibili.progress.categoryBody}
               </Text>
               <View className="mt-3">
                 <Button
-                  label="选择分类（M2 开放）"
+                  label={t.bilibili.progress.categoryButton}
                   variant="secondary"
                   block
                   disabled
@@ -247,19 +284,26 @@ export default function BilibiliImportProgressScreen() {
             </View>
 
             {run.failed.length === 0 ? (
-              <Text className="mt-3 text-meta text-ink-subtle">
-                AI 摘要会在后台继续生成，可以回到首页查看。
-              </Text>
+              <Text className="mt-3 text-meta text-ink-subtle">{t.bilibili.progress.aiHint}</Text>
             ) : (
               <Text className="mt-3 text-meta text-ink-subtle">
-                重试只会补上失败项，已成功的条目不会重复。
+                {t.bilibili.progress.retryHint}
               </Text>
             )}
 
             <View className="mt-6">
-              <Button label="完成" block onPress={() => router.replace("/settings/bilibili")} />
+              <Button
+                label={t.bilibili.progress.done}
+                block
+                onPress={() => router.replace("/settings/bilibili")}
+              />
               <View className="mt-2">
-                <Button label="再导一次" variant="secondary" block onPress={chooseAgain} />
+                <Button
+                  label={t.bilibili.progress.again}
+                  variant="secondary"
+                  block
+                  onPress={chooseAgain}
+                />
               </View>
             </View>
           </>
@@ -272,10 +316,14 @@ export default function BilibiliImportProgressScreen() {
 function Counts({ run }: { readonly run: BilibiliImportRun }) {
   return (
     <View className="mt-4 flex-row flex-wrap">
-      <CountCard label="成功" value={run.succeeded} />
-      <CountCard label="已存在" value={run.duplicated} />
-      <CountCard label="失效" value={run.invalid} />
-      <CountCard label="失败" value={run.failed.length} danger={run.failed.length > 0} />
+      <CountCard label={t.bilibili.progress.counts.succeeded} value={run.succeeded} />
+      <CountCard label={t.bilibili.progress.counts.duplicated} value={run.duplicated} />
+      <CountCard label={t.bilibili.progress.counts.invalid} value={run.invalid} />
+      <CountCard
+        label={t.bilibili.progress.counts.failed}
+        value={run.failed.length}
+        danger={run.failed.length > 0}
+      />
     </View>
   );
 }
@@ -311,7 +359,7 @@ function FailedList({
   return (
     <View className="mt-2">
       <Text className="mb-2 text-meta font-medium text-ink-subtle" accessibilityRole="header">
-        {"失败清单（" + run.failed.length + "）"}
+        {t.bilibili.progress.failedList(run.failed.length)}
       </Text>
       <View className="overflow-hidden rounded-xl border border-line">
         {run.failed.map((failure, index) => (
@@ -333,7 +381,7 @@ function FailedList({
       </View>
       <View className="mt-3">
         <Button
-          label={"重试失败项（" + run.failed.length + "）"}
+          label={t.bilibili.progress.retryFailed(run.failed.length)}
           variant="secondary"
           block
           loading={retrying}
@@ -347,25 +395,29 @@ function FailedList({
 function pauseTitle(run: BilibiliImportRun): string {
   switch (run.pauseReason) {
     case "rate_limited":
-      return "平台限流中，已暂停";
+      return t.bilibili.progress.pauseTitleRateLimited;
+    case "private":
+      return t.bilibili.progress.pauseTitlePrivate;
     case "unauthorized":
-      return "登录已过期";
+      return t.bilibili.progress.pauseTitleUnauthorized;
     case "network":
-      return "网络异常，已暂停";
+      return t.bilibili.progress.pauseTitleNetwork;
     default:
-      return "导入出错，已暂停";
+      return t.bilibili.progress.pauseTitleFailed;
   }
 }
 
 function pauseHint(run: BilibiliImportRun): string {
   switch (run.pauseReason) {
     case "rate_limited":
-      return "B站 需要慢一点，稍等几分钟后继续即可。";
+      return t.bilibili.progress.pauseHintRateLimited;
+    case "private":
+      return t.bilibili.progress.pauseHintPrivate;
     case "unauthorized":
-      return "重新扫码后可以接着导入，已导入的条目不会重复。";
+      return t.bilibili.progress.pauseHintUnauthorized;
     case "network":
-      return "检查网络后继续，已导入的条目不会重复。";
+      return t.bilibili.progress.pauseHintNetwork;
     default:
-      return "可以继续或重新选择收藏夹。";
+      return t.bilibili.progress.pauseHintFailed;
   }
 }

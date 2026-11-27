@@ -1,107 +1,74 @@
-import { BilibiliError, listFavoriteFolders, type BilibiliFavoriteFolder } from "@collector/core";
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { BilibiliError, BilibiliFolderLinkError, isBilibiliFolderPrivate } from "@collector/core";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { appHttpClient } from "../../../src/data/http";
+import {
+  previewBilibiliFolder,
+  type BilibiliFolderPreview,
+} from "../../../src/data/bilibiliFolderPreview";
 import { readBilibiliSyncCursor, type BilibiliSyncCursor } from "../../../src/data/syncState";
-import { readBilibiliAccount } from "../../../src/platform/secureStore";
+import { t } from "../../../src/i18n/copy";
 import { useBilibiliImportStore } from "../../../src/state/bilibiliImportStore";
-import { useBilibiliStore } from "../../../src/state/bilibiliStore";
 import { useIsOffline } from "../../../src/state/network";
-import { Button, IconButton, SectionHeader } from "../../../src/ui/components";
+import { Button, IconButton, SectionHeader, TextField } from "../../../src/ui/components";
 import { layout } from "../../../src/ui/tokens";
-import { useColors } from "../../../src/ui/useColors";
 
 /**
- * 选择收藏夹 (IMPORT-BILIBILI §4).
+ * Paste-a-link import (IMPORT-BILIBILI §7.3).
  *
- * Folders are listed with their media_count, all selected by default. A folder
- * with a paused/running cursor shows its resume page and starts there; a folder
- * that finished before is marked and starts over. The actual import starts in the
- * store so this screen can navigate away immediately.
+ * Step 1 only previews the folder: title + item count, no cursor and no item
+ * write. Step 2 hands one target to the store-owned runner and navigates to the
+ * existing progress screen (stop / resume / retry are unchanged).
+ *
+ * A private folder shows the "make it public" guidance here; it never opens the
+ * QR screen by itself. That screen lives under 高级 and only an already stored
+ * session is tried, silently, before this guidance is shown.
  */
 
-type LoadErrorKind = "unauthorized" | "rate_limited" | "network" | "other";
+type ImportErrorKind = "private" | "not_folder" | "video" | "network" | "rate_limited" | "other";
 
-export default function BilibiliFolderPickerScreen() {
+interface ImportError {
+  readonly kind: ImportErrorKind;
+}
+
+export default function BilibiliFolderImportScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const colors = useColors();
   const offline = useIsOffline();
 
-  const refreshAccount = useBilibiliStore((state) => state.refresh);
-  const markExpired = useBilibiliStore((state) => state.markExpired);
   const run = useBilibiliImportStore((state) => state.run);
   const startImport = useBilibiliImportStore((state) => state.start);
 
-  const [folders, setFolders] = useState<readonly BilibiliFavoriteFolder[] | null>(null);
-  const [cursors, setCursors] = useState<Record<string, BilibiliSyncCursor | null>>({});
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [loading, setLoading] = useState(true);
-  const [errorKind, setErrorKind] = useState<LoadErrorKind | null>(null);
-  const [errorText, setErrorText] = useState<string | null>(null);
+  const [input, setInput] = useState("");
+  const [reading, setReading] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [preview, setPreview] = useState<BilibiliFolderPreview | null>(null);
+  const [importError, setImportError] = useState<ImportError | null>(null);
 
-  const load = useCallback(async (): Promise<void> => {
-    setLoading(true);
-    setErrorKind(null);
-    setErrorText(null);
-    try {
-      const account = await readBilibiliAccount();
-      if (account === null || account.authState === "expired") {
-        setErrorKind("unauthorized");
-        setErrorText("登录已过期，请重新扫码");
-        return;
-      }
-      const list = await listFavoriteFolders(appHttpClient, account.credentials);
-      const loaded: Record<string, BilibiliSyncCursor | null> = {};
-      for (const folder of list) {
-        try {
-          loaded[folder.mediaId] = await readBilibiliSyncCursor(folder.mediaId);
-        } catch {
-          loaded[folder.mediaId] = null;
-        }
-      }
-      setFolders(list);
-      setCursors(loaded);
-      setSelected(new Set(list.map((folder) => folder.mediaId)));
-    } catch (cause) {
-      if (cause instanceof BilibiliError) {
-        switch (cause.kind) {
-          case "unauthorized":
-            setErrorKind("unauthorized");
-            setErrorText("登录已过期，请重新扫码");
-            void markExpired().catch(() => undefined);
-            break;
-          case "rate_limited":
-            setErrorKind("rate_limited");
-            setErrorText("平台限流中，请稍后再试");
-            break;
-          case "network":
-            setErrorKind("network");
-            setErrorText("网络异常，请检查网络后重试");
-            break;
-          default:
-            setErrorKind("other");
-            setErrorText("读取收藏夹失败 · " + cause.message);
-            break;
-        }
-        return;
-      }
-      setErrorKind("other");
-      setErrorText("读取登录状态失败");
-    } finally {
-      setLoading(false);
+  // Deep link `collector://settings/bilibili/import?link=...` seeds the box and
+  // runs the preview, so the flow is testable and shareable without typing.
+  const params = useLocalSearchParams<{ link?: string }>();
+  const seedLink = typeof params.link === "string" ? params.link : "";
+  useEffect(() => {
+    if (!seedLink) {
+      return;
     }
-  }, [markExpired]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void refreshAccount();
-      void load();
-    }, [load, refreshAccount]),
-  );
+    setInput(seedLink);
+    void (async () => {
+      setReading(true);
+      setPreview(null);
+      setImportError(null);
+      try {
+        setPreview(await previewBilibiliFolder(seedLink));
+      } catch (cause) {
+        setImportError(toImportError(cause));
+      } finally {
+        setReading(false);
+      }
+    })();
+  }, [seedLink]);
 
   const goBack = (): void => {
     if (router.canGoBack()) {
@@ -111,64 +78,89 @@ export default function BilibiliFolderPickerScreen() {
     }
   };
 
-  const allSelected = folders !== null && folders.length > 0 && selected.size === folders.length;
-
-  const toggle = (mediaId: string): void => {
-    setSelected((previous) => {
-      const next = new Set(previous);
-      if (next.has(mediaId)) {
-        next.delete(mediaId);
-      } else {
-        next.add(mediaId);
-      }
-      return next;
-    });
+  const resetResult = (): void => {
+    setPreview(null);
+    setImportError(null);
   };
 
-  const toggleAll = (): void => {
-    if (folders === null) {
+  const read = async (): Promise<void> => {
+    if (reading || offline) {
       return;
     }
-    setSelected(allSelected ? new Set() : new Set(folders.map((folder) => folder.mediaId)));
-  };
-
-  const selectedFolders = (folders ?? []).filter((folder) => selected.has(folder.mediaId));
-  const selectedCount = selectedFolders.reduce(
-    (total, folder) => total + Math.max(0, folder.mediaCount),
-    0,
-  );
-
-  const onStart = (): void => {
-    if (selectedFolders.length === 0 || offline) {
+    const value = input.trim();
+    if (value.length === 0) {
       return;
     }
-    const targets = selectedFolders.map((folder) => {
-      const cursor = cursors[folder.mediaId] ?? null;
-      const resumable =
-        cursor !== null &&
-        (cursor.status === "paused" || cursor.status === "running") &&
-        cursor.page > 0;
-      return {
-        mediaId: folder.mediaId,
-        title: folder.title,
-        total: Math.max(0, folder.mediaCount),
-        startPage: resumable ? cursor.page + 1 : 1,
-        processedBefore: resumable ? Math.min(cursor.processed, folder.mediaCount) : 0,
-      };
-    });
-    // Not awaited: the run belongs to the store and must survive this screen.
-    void startImport(targets);
-    router.push("/settings/bilibili/import-progress");
+    setReading(true);
+    resetResult();
+    try {
+      setPreview(await previewBilibiliFolder(value));
+    } catch (cause) {
+      setImportError(toImportError(cause));
+    } finally {
+      setReading(false);
+    }
   };
 
   const activeRun = run !== null && run.phase === "running";
   const pausedRun = run !== null && (run.phase === "paused" || run.phase === "cancelled");
+  const empty = preview !== null && preview.mediaCount === 0;
+
+  const confirm = async (): Promise<void> => {
+    if (preview === null || reading || starting || offline || activeRun) {
+      return;
+    }
+    setStarting(true);
+    try {
+      let cursor: BilibiliSyncCursor | null = null;
+      try {
+        cursor = await readBilibiliSyncCursor(preview.mediaId);
+      } catch {
+        // A missing cursor is a fresh start, not a failed preview.
+      }
+      const total = Math.max(preview.mediaCount, preview.firstPageCount);
+      const resumable =
+        cursor !== null &&
+        (cursor.status === "paused" || cursor.status === "running") &&
+        cursor.page > 0;
+      const startPage = cursor !== null && resumable ? cursor.page + 1 : 1;
+      const processedBefore = cursor !== null && resumable ? Math.min(cursor.processed, total) : 0;
+      const target = {
+        mediaId: preview.mediaId,
+        title: preview.title ?? t.bilibili.linkImport.untitledFolder,
+        total,
+        startPage,
+        processedBefore,
+        access: preview.access,
+      };
+      // Not awaited: the run belongs to the store and must survive navigation.
+      void startImport([target]);
+      router.push("/settings/bilibili/import-progress");
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const errorTitle =
+    importError === null
+      ? null
+      : importError.kind === "private"
+        ? t.bilibili.linkImport.errorPrivateTitle
+        : importError.kind === "video"
+          ? t.bilibili.linkImport.errorVideo
+          : importError.kind === "not_folder"
+            ? t.bilibili.linkImport.errorNotFolder
+            : importError.kind === "network"
+              ? t.bilibili.linkImport.errorNetwork
+              : importError.kind === "rate_limited"
+                ? t.bilibili.linkImport.errorRateLimited
+                : t.bilibili.linkImport.errorGeneric;
 
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
       <View className="h-14 flex-row items-center px-2">
         <IconButton icon="chevron-back" label="返回" onPress={goBack} />
-        <Text className="text-heading text-ink">选择收藏夹</Text>
+        <Text className="text-heading text-ink">{t.bilibili.linkImport.title}</Text>
       </View>
 
       <ScrollView
@@ -177,144 +169,195 @@ export default function BilibiliFolderPickerScreen() {
           paddingHorizontal: layout.pagePadding,
           paddingBottom: 24 + insets.bottom,
         }}
+        keyboardShouldPersistTaps="handled"
       >
         {activeRun || pausedRun ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="查看导入进度"
-            onPress={() => router.push("/settings/bilibili/import-progress")}
-            className="mb-4 flex-row items-center rounded-xl border border-line bg-surface px-4 py-3 active:bg-sunken"
-          >
+          <View className="mb-4 flex-row items-center rounded-xl border border-line bg-surface px-4 py-3">
             <View className="flex-1">
               <Text className="text-label text-ink">
-                {activeRun ? "导入进行中" : "上次导入已暂停"}
+                {activeRun ? t.bilibili.importEntry.running : t.bilibili.importEntry.paused}
               </Text>
               <Text className="mt-0.5 text-meta text-ink-subtle">
-                {run !== null ? "已导入 " + run.processed + " / 共 " + run.totalItems : ""}
+                {run !== null ? t.bilibili.progress.progress(run.processed, run.totalItems) : ""}
               </Text>
             </View>
-            <Text className="text-label text-accent">{activeRun ? "查看进度" : "继续"}</Text>
-          </Pressable>
+            <Button
+              variant="secondary"
+              label={t.bilibili.importEntry.viewResult}
+              onPress={() => router.push("/settings/bilibili/import-progress")}
+            />
+          </View>
         ) : null}
 
         {offline ? (
-          <Text className="mb-3 text-meta text-ink-subtle">离线，联网后才能导入。</Text>
+          <Text className="mb-3 text-meta text-ink-subtle">{t.bilibili.linkImport.offline}</Text>
         ) : null}
 
-        {loading ? (
-          <View className="items-center py-16">
-            <ActivityIndicator />
-            <Text className="mt-3 text-meta text-ink-subtle">正在读取收藏夹…</Text>
+        <SectionHeader title={t.bilibili.linkImport.stepPaste} className="mt-2" />
+        <View className="rounded-xl border border-line bg-surface p-4">
+          <TextField
+            value={input}
+            onChangeText={(text) => {
+              setInput(text);
+              if (preview !== null || importError !== null) {
+                resetResult();
+              }
+            }}
+            variant="multiline"
+            minHeight={72}
+            placeholder={t.bilibili.linkImport.placeholder}
+            accessibilityLabel={t.bilibili.linkImport.inputLabel}
+            helperText={t.bilibili.linkImport.inputHint}
+            editable={!reading}
+          />
+          <View className="mt-3">
+            <Button
+              label={t.bilibili.linkImport.read}
+              block
+              loading={reading}
+              disabled={offline || input.trim().length === 0}
+              onPress={() => void read()}
+            />
           </View>
-        ) : errorKind !== null ? (
-          <View className="rounded-xl border border-line bg-surface p-4">
-            <Text className="text-label text-ink">{errorText ?? "读取失败"}</Text>
-            {errorKind === "unauthorized" ? (
+        </View>
+
+        {importError !== null && errorTitle !== null ? (
+          <View className="mt-4 rounded-xl border border-line bg-surface p-4">
+            <Text className="text-label text-ink" accessibilityLiveRegion="polite">
+              {errorTitle}
+            </Text>
+            {importError.kind === "private" ? (
+              <>
+                <Text className="mt-1 text-meta text-ink-muted">
+                  {t.bilibili.linkImport.errorPrivateBody}
+                </Text>
+                <Text className="mt-3 text-label text-ink">
+                  {t.bilibili.linkImport.errorPrivateHowToTitle}
+                </Text>
+                <Text className="mt-1 text-meta text-ink-subtle">
+                  {t.bilibili.linkImport.errorPrivateHowTo}
+                </Text>
+              </>
+            ) : null}
+            <View className="mt-4">
+              <Button
+                label={t.bilibili.linkImport.retry}
+                block
+                disabled={offline || reading}
+                onPress={() => void read()}
+              />
+            </View>
+            <View className="mt-2">
+              <Button
+                label={t.bilibili.linkImport.otherLink}
+                variant="secondary"
+                block
+                onPress={() => {
+                  setInput("");
+                  resetResult();
+                }}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {preview !== null ? (
+          <>
+            <SectionHeader title={t.bilibili.linkImport.stepConfirm} className="mt-6" />
+            <View className="rounded-xl border border-line bg-surface p-4">
+              <Text className="text-title text-ink" numberOfLines={2}>
+                {preview.title ?? t.bilibili.linkImport.untitledFolder}
+              </Text>
+              <Text className="mt-1 text-label text-ink-muted">
+                {preview.countKnown
+                  ? t.bilibili.linkImport.count(preview.mediaCount)
+                  : t.bilibili.linkImport.countAtLeast(preview.mediaCount)}
+              </Text>
+              <Text
+                className={
+                  "mt-2 text-meta " +
+                  (preview.access === "anonymous" ? "text-ink-subtle" : "text-accent")
+                }
+              >
+                {preview.access === "anonymous"
+                  ? t.bilibili.linkImport.publicBadge
+                  : t.bilibili.linkImport.privateBadge}
+              </Text>
+              {empty ? (
+                <>
+                  <Text className="mt-3 text-label text-ink">
+                    {t.bilibili.linkImport.emptyTitle}
+                  </Text>
+                  <Text className="mt-1 text-meta text-ink-subtle">
+                    {t.bilibili.linkImport.emptyBody}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text className="mt-3 text-meta text-ink-subtle">
+                    {t.bilibili.linkImport.previewHint}
+                  </Text>
+                  <View className="mt-4">
+                    <Button
+                      label={t.bilibili.linkImport.confirm(preview.mediaCount)}
+                      block
+                      loading={starting}
+                      disabled={offline || activeRun}
+                      onPress={() => void confirm()}
+                    />
+                  </View>
+                  <Text className="mt-2 text-meta text-ink-subtle">
+                    {t.bilibili.linkImport.startHint}
+                  </Text>
+                </>
+              )}
               <View className="mt-3">
                 <Button
-                  label="重新扫码登录"
+                  label={t.bilibili.linkImport.otherLink}
+                  variant="secondary"
                   block
-                  onPress={() => router.push("/settings/bilibili/login")}
+                  onPress={() => {
+                    setInput("");
+                    resetResult();
+                  }}
                 />
               </View>
-            ) : (
-              <View className="mt-3">
-                <Button label="重试" variant="secondary" block onPress={() => void load()} />
-              </View>
-            )}
-          </View>
-        ) : folders !== null && folders.length === 0 ? (
-          <View className="items-center rounded-xl border border-line bg-surface px-4 py-10">
-            <Text className="text-label text-ink">这个账号还没有收藏夹</Text>
-            <Text className="mt-1 text-meta text-ink-subtle">
-              在 B站 里收藏一些视频后，再回来导入。
-            </Text>
-          </View>
-        ) : (
-          <>
-            <SectionHeader
-              title={"收藏夹（" + selectedFolders.length + " / " + (folders?.length ?? 0) + "）"}
-              className="mt-2"
-              right={
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={allSelected ? "取消全选" : "全选"}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  onPress={toggleAll}
-                >
-                  <Text className="text-label text-accent">
-                    {allSelected ? "取消全选" : "全选"}
-                  </Text>
-                </Pressable>
-              }
-            />
-            <View className="overflow-hidden rounded-xl border border-line">
-              {(folders ?? []).map((folder, index) => {
-                const checked = selected.has(folder.mediaId);
-                const cursor = cursors[folder.mediaId] ?? null;
-                const resumable =
-                  cursor !== null &&
-                  (cursor.status === "paused" || cursor.status === "running") &&
-                  cursor.page > 0;
-                const done = cursor !== null && cursor.status === "done";
-                const detail = resumable
-                  ? "上次到第 " + cursor.page + " 页 · 继续"
-                  : done
-                    ? "上次已导完 · 可重新导入"
-                    : folder.mediaCount + " 条";
-                return (
-                  <Pressable
-                    key={folder.mediaId}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked }}
-                    accessibilityLabel={folder.title + "，" + folder.mediaCount + " 条"}
-                    onPress={() => toggle(folder.mediaId)}
-                    className={
-                      "min-h-14 flex-row items-center bg-surface px-4 active:bg-sunken " +
-                      (index < (folders?.length ?? 0) - 1 ? "border-b border-line" : "")
-                    }
-                  >
-                    <View
-                      className="h-5 w-5 items-center justify-center rounded-full border"
-                      style={{
-                        borderColor: checked ? colors.accent : colors.lineStrong,
-                        backgroundColor: checked ? colors.accent : "transparent",
-                      }}
-                    >
-                      {checked ? <Text className="text-meta text-ink-inverse">✓</Text> : null}
-                    </View>
-                    <View className="ml-3 flex-1">
-                      <Text className="text-label text-ink" numberOfLines={1}>
-                        {folder.title}
-                      </Text>
-                      <Text className="mt-0.5 text-meta text-ink-subtle">{detail}</Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
             </View>
-            <Text className="mt-2 text-meta text-ink-subtle">
-              导入会直接进入「B站」平台分类，并排队生成 AI 摘要。
-            </Text>
           </>
-        )}
+        ) : null}
       </ScrollView>
-
-      <View
-        style={{ paddingHorizontal: layout.pagePadding, paddingBottom: insets.bottom + 16 }}
-        className="bg-canvas pt-2"
-      >
-        <Button
-          label={
-            selectedFolders.length === 0 ? "选择收藏夹" : "开始导入（" + selectedCount + " 条）"
-          }
-          block
-          disabled={
-            selectedFolders.length === 0 || selectedCount === 0 || offline || loading || activeRun
-          }
-          onPress={onStart}
-        />
-      </View>
     </View>
   );
+}
+
+function toImportError(cause: unknown): ImportError {
+  if (isBilibiliFolderPrivate(cause)) {
+    return { kind: "private" };
+  }
+  if (cause instanceof BilibiliFolderLinkError) {
+    switch (cause.kind) {
+      case "video":
+        return { kind: "video" };
+      case "network":
+        return { kind: "network" };
+      case "rate_limited":
+        return { kind: "rate_limited" };
+      default:
+        return { kind: "not_folder" };
+    }
+  }
+  if (cause instanceof BilibiliError) {
+    switch (cause.kind) {
+      case "network":
+        return { kind: "network" };
+      case "rate_limited":
+        return { kind: "rate_limited" };
+      case "unauthorized":
+        // The private-folder path must never turn into a login prompt here.
+        return { kind: "private" };
+      default:
+        return { kind: "other" };
+    }
+  }
+  return { kind: "other" };
 }

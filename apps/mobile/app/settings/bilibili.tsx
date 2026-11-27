@@ -3,20 +3,21 @@ import { useCallback } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { t } from "../../src/i18n/copy";
 import { useBilibiliImportStore } from "../../src/state/bilibiliImportStore";
 import { useBilibiliStore } from "../../src/state/bilibiliStore";
-import { Button, IconButton, SectionHeader, SettingsRow } from "../../src/ui/components";
+import { IconButton, SectionHeader, SettingsRow } from "../../src/ui/components";
 import { error, success } from "../../src/ui/haptics";
 import { layout } from "../../src/ui/tokens";
 import { useToast } from "../../src/ui/toast";
 
 /**
- * 设置 → 账号 → B站 (IMPORT-BILIBILI §4).
+ * Settings → Account → Bilibili (IMPORT-BILIBILI §7.3/§7.4).
  *
- * The page is the only entry point to the import: it reports the three account
- * states the plan requires (未连接 / 已连接 / 已过期), owns logout, and links to the
- * QR login and the folder picker. It never renders a cookie or a mid-derived
- * secret; the mid is shown because it is the account's public id.
+ * The primary action is "导入收藏夹": public folders need no account at all.
+ * The QR login is still here, but collapsed into 高级 and described as the
+ * private-folder path only. The page never renders a cookie; the mid is shown
+ * because it is the account's public id.
  */
 export default function BilibiliAccountScreen() {
   const router = useRouter();
@@ -49,10 +50,10 @@ export default function BilibiliAccountScreen() {
   };
 
   const onLogout = (): void => {
-    Alert.alert("退出 B站 登录？", "只删除本机保存的登录凭据，已导入的收藏不会被删除。", [
-      { text: "取消", style: "cancel" },
+    Alert.alert(t.bilibili.logout.title, t.bilibili.logout.body, [
+      { text: t.common.cancel, style: "cancel" },
       {
-        text: "退出登录",
+        text: t.bilibili.logout.action,
         style: "destructive",
         onPress: () => {
           void (async () => {
@@ -62,10 +63,10 @@ export default function BilibiliAccountScreen() {
             try {
               await disconnect();
               success();
-              show({ kind: "already", text: "已退出 B站 登录" });
+              show({ kind: "already", text: t.bilibili.logout.done });
             } catch {
               error();
-              show({ kind: "failed", text: "退出登录失败 · 重试" });
+              show({ kind: "failed", text: t.bilibili.logout.failed });
             }
           })();
         },
@@ -74,18 +75,23 @@ export default function BilibiliAccountScreen() {
   };
 
   const statusValue =
-    status === "unknown"
-      ? "读取中…"
-      : status === "connected"
-        ? name !== null
-          ? "已连接 · " + name
-          : "已连接"
-        : status === "expired"
-          ? "已过期"
-          : "未连接";
+    status === "connected"
+      ? name !== null
+        ? t.bilibili.account.connectedAs(name)
+        : t.bilibili.account.connected
+      : status === "expired"
+        ? t.bilibili.account.expired
+        : status === "unknown"
+          ? t.bilibili.account.unknown
+          : t.bilibili.account.disconnected;
 
-  const connected = status === "connected";
-  const expired = status === "expired";
+  const accountHint =
+    status === "expired"
+      ? t.bilibili.account.expiredHint
+      : status === "connected"
+        ? t.bilibili.account.connectedHint
+        : t.bilibili.account.disconnectedHint;
+
   const activeImport = importRun !== null && importRun.phase === "running";
   const pausedImport =
     importRun !== null && (importRun.phase === "paused" || importRun.phase === "cancelled");
@@ -94,7 +100,7 @@ export default function BilibiliAccountScreen() {
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
       <View className="h-14 flex-row items-center px-2">
         <IconButton icon="chevron-back" label="返回" onPress={goBack} />
-        <Text className="text-heading text-ink">B站</Text>
+        <Text className="text-heading text-ink">{t.bilibili.title}</Text>
       </View>
 
       <ScrollView
@@ -104,34 +110,63 @@ export default function BilibiliAccountScreen() {
           paddingBottom: 32 + insets.bottom,
         }}
       >
-        <SectionHeader title="账号" className="mt-2" />
+        <SectionHeader title={t.bilibili.importEntry.section} className="mt-2" />
         <View className="overflow-hidden rounded-xl border border-line">
-          <SettingsRow variant="value" label="登录状态" value={statusValue} bordered />
-          {connected ? (
-            <>
-              <SettingsRow variant="value" label="昵称" value={name ?? "未获取"} bordered />
-              <SettingsRow variant="value" label="UID" value={mid ?? "未知"} />
-            </>
-          ) : (
+          <SettingsRow
+            variant="nav"
+            label={t.bilibili.importEntry.label}
+            value={t.bilibili.importEntry.value}
+            description={t.bilibili.importEntry.description}
+            bordered={activeImport || pausedImport}
+            onPress={() => router.push("/settings/bilibili/import")}
+          />
+          {activeImport || pausedImport ? (
             <SettingsRow
-              variant="value"
-              label="说明"
+              variant="nav"
+              label={activeImport ? t.bilibili.importEntry.running : t.bilibili.importEntry.paused}
               value={
-                expired ? "登录已过期，重新扫码即可继续导入" : "扫码一次，把 B站 收藏夹导入本机"
+                activeImport && importRun !== null
+                  ? String(importRun.processed) + " / " + String(importRun.totalItems)
+                  : t.bilibili.importEntry.viewResult
               }
+              description={
+                activeImport
+                  ? t.bilibili.importEntry.runningDescription
+                  : t.bilibili.importEntry.pausedDescription
+              }
+              onPress={() => router.push("/settings/bilibili/import-progress")}
             />
-          )}
+          ) : null}
         </View>
-        {!connected ? (
-          <Text className="mt-2 text-meta text-ink-subtle">
-            {expired
-              ? "登录已过期。重新扫码后可以接着导入，已导入的条目不会重复。"
-              : "扫码一次，把 B站 收藏夹导入本机，之后不用再登。"}
-          </Text>
-        ) : null}
+
+        <SectionHeader title={t.bilibili.account.section} className="mt-6" />
+        <View className="overflow-hidden rounded-xl border border-line">
+          <SettingsRow
+            variant="value"
+            label={t.bilibili.account.loginStatus}
+            value={statusValue}
+            bordered={status === "connected"}
+          />
+          {status === "connected" ? (
+            <>
+              <SettingsRow
+                variant="value"
+                label={t.bilibili.account.nickname}
+                value={name ?? t.bilibili.account.notFetched}
+                bordered
+              />
+              <SettingsRow
+                variant="value"
+                label={t.bilibili.account.uid}
+                value={mid ?? t.bilibili.account.unknownValue}
+              />
+            </>
+          ) : null}
+        </View>
+        <Text className="mt-2 text-meta text-ink-subtle">{accountHint}</Text>
         {verifying ? (
           <Text className="mt-2 text-meta text-ink-subtle" accessibilityLiveRegion="polite">
-            正在检查登录状态…
+            {t.bilibili.account.checking}
           </Text>
         ) : null}
         {failure !== null ? (
@@ -140,70 +175,43 @@ export default function BilibiliAccountScreen() {
           </Text>
         ) : null}
 
-        {activeImport || pausedImport ? (
-          <>
-            <SectionHeader title="导入" className="mt-6" />
-            <View className="overflow-hidden rounded-xl border border-line">
-              <SettingsRow
-                variant="nav"
-                label={activeImport ? "导入进行中" : "导入已暂停"}
-                value={
-                  activeImport ? importRun.processed + " / " + importRun.totalItems : "查看结果"
-                }
-                description={activeImport ? "离开页面也会继续导入" : "可以从上次的页码继续"}
-                onPress={() => router.push("/settings/bilibili/import-progress")}
-              />
-            </View>
-          </>
-        ) : null}
-
-        <View className="mt-6">
-          {connected ? (
-            <>
-              <Button
-                label="导入收藏夹"
-                block
-                onPress={() => router.push("/settings/bilibili/import")}
-              />
-              <View className="mt-3">
-                <Button label="退出登录" variant="secondary" block onPress={onLogout} />
-              </View>
-            </>
-          ) : (
-            <>
-              <Button
-                label={expired ? "重新扫码登录" : "扫码登录"}
-                block
-                disabled={status === "unknown"}
-                onPress={() => router.push("/settings/bilibili/login")}
-              />
-              {expired ? (
-                <View className="mt-3">
-                  <Button label="退出登录" variant="secondary" block onPress={onLogout} />
-                </View>
-              ) : null}
-            </>
-          )}
+        <SectionHeader title={t.bilibili.advanced.title} className="mt-6" />
+        <View className="overflow-hidden rounded-xl border border-line">
+          <SettingsRow
+            variant="nav"
+            label={t.bilibili.advanced.login}
+            value={statusValue}
+            description={t.bilibili.advanced.loginDescription}
+            bordered={status === "connected" || status === "expired"}
+            onPress={() => router.push("/settings/bilibili/login")}
+          />
+          {status === "connected" ? (
+            <SettingsRow
+              variant="nav"
+              label={t.bilibili.advanced.folders}
+              description={t.bilibili.advanced.foldersDescription}
+              bordered
+              onPress={() => router.push("/settings/bilibili/folders")}
+            />
+          ) : null}
+          {status === "connected" || status === "expired" ? (
+            <SettingsRow
+              variant="action"
+              label={t.bilibili.advanced.logout}
+              destructive
+              onPress={onLogout}
+            />
+          ) : null}
         </View>
 
-        <Text className="mt-4 text-meta text-ink-subtle">
-          只读导入：不会修改、取消或删除你在 B站 的收藏夹。
-        </Text>
-        <Text className="mt-1 text-meta text-ink-subtle">
-          登录凭据只保存在这台手机的安全存储里，不会出现在备份、日志或导出文件中。
-        </Text>
+        <Text className="mt-4 text-meta text-ink-subtle">{t.bilibili.notes.readOnly}</Text>
+        <Text className="mt-1 text-meta text-ink-subtle">{t.bilibili.notes.credentials}</Text>
 
-        <SectionHeader title="导入说明" className="mt-6" />
+        <SectionHeader title={t.bilibili.notes.title} className="mt-6" />
         <View className="rounded-xl border border-line bg-surface p-4">
-          <Text className="text-meta text-ink-muted">
-            · 每条收藏会保留标题、封面、简介和 UP 主。
-          </Text>
-          <Text className="mt-2 text-meta text-ink-muted">
-            · 条目直接进入「B站」平台分类，并排队生成 AI 摘要（不重复请求视频详情）。
-          </Text>
-          <Text className="mt-2 text-meta text-ink-muted">
-            · B站 会对短时间内的大量请求限流，导入会自动放慢；中途可以离开。
-          </Text>
+          <Text className="text-meta text-ink-muted">{"· " + t.bilibili.notes.item}</Text>
+          <Text className="mt-2 text-meta text-ink-muted">{"· " + t.bilibili.notes.category}</Text>
+          <Text className="mt-2 text-meta text-ink-muted">{"· " + t.bilibili.notes.pacing}</Text>
         </View>
       </ScrollView>
     </View>

@@ -18,8 +18,9 @@ import type { BilibiliCredentials } from "../bilibili";
 /**
  * Read-only Bilibili favorite import (IMPORT-BILIBILI §1-§3, M0-VERIFICATION §10).
  *
- * The fav endpoints need a plain SESSDATA cookie and no WBI signature. The only
- * write the chain performs is local; nothing here can modify the platform.
+ * The public folder chain is cookie-free; the signed fallback (private folders)
+ * still uses a plain SESSDATA cookie and no WBI signature. The only write the
+ * chain performs is local; nothing here can modify the platform.
  *
  * Rate control is part of the contract, not the caller's job: pages are fetched
  * serially with a 1.5 s gap, and HTTP 412/429 (or the risk-control API codes) get
@@ -40,6 +41,22 @@ export const FAV_RATE_LIMIT_RETRIES = 2;
 
 /** Fallback title for a media row whose title is blank. */
 export const IMPORTED_UNTITLED = "无标题视频";
+
+/**
+ * A folder that answered a cookie-free request with a non-zero code or a null
+ * data block. It is not an expired session: the public import path must show
+ * "这个收藏夹不是公开的" and never push the user into the QR login (IMPORT-BILIBILI §7.3).
+ */
+export class BilibiliFolderPrivateError extends BilibiliError {
+  constructor(label: string, apiCode: number | null = null) {
+    super("api", label + ": folder is not public", { apiCode });
+    this.name = "BilibiliFolderPrivateError";
+  }
+}
+
+export function isBilibiliFolderPrivate(error: unknown): error is BilibiliFolderPrivateError {
+  return error instanceof BilibiliFolderPrivateError;
+}
 
 export interface BilibiliFavoriteFolder {
   readonly mediaId: string;
@@ -75,6 +92,14 @@ export interface BilibiliFavoritePage {
   readonly pageNumber: number;
   readonly items: readonly ImportedItem[];
   readonly hasMore: boolean;
+}
+
+/**
+ * A page plus the folder identity from its `info` block (title + media_count).
+ * The preview step needs those two facts without importing anything.
+ */
+export interface BilibiliFolderPage extends BilibiliFavoritePage {
+  readonly folder: BilibiliFavoriteFolder | null;
 }
 
 /** Transport pacing knobs; tests inject `sleep` so no test waits for real. */
@@ -143,6 +168,14 @@ function apiHeaders(credentials: BilibiliCredentials): Readonly<Record<string, s
   };
 }
 
+/** Public folder read: no Cookie, no login, no credential of any kind. */
+function anonymousHeaders(): Readonly<Record<string, string>> {
+  return {
+    Accept: "application/json",
+    Referer: BILIBILI_REFERER,
+  };
+}
+
 /**
  * Favorite folders of the signed-in account (title + media_count).
  *
@@ -207,7 +240,7 @@ export function mapFavoriteFolder(raw: unknown): BilibiliFavoriteFolder | null {
 
 /**
  * One page of favorites, `has_more` included. HTTP errors are retried on 412/429;
- * a page-level `data:null` raises `unauthorized` immediately.
+ * a page-level `data:null` raises `unauthorized` immediately for the signed chain.
  */
 export async function fetchFavoritePage(
   http: HttpClient,
@@ -216,33 +249,87 @@ export async function fetchFavoritePage(
   pageNumber: number,
   options: BilibiliRequestOptions = {},
 ): Promise<BilibiliFavoritePage> {
+  const page = await fetchFavoritePageInternal(http, mediaId, pageNumber, credentials, options);
+  return { pageNumber: page.pageNumber, items: page.items, hasMore: page.hasMore };
+}
+
+/**
+ * Signed page plus the folder's `info` block. Used only by the preview when a
+ * private folder is read through an already-signed-in account.
+ */
+export async function fetchFavoritePageWithFolder(
+  http: HttpClient,
+  credentials: BilibiliCredentials,
+  mediaId: string,
+  pageNumber: number,
+  options: BilibiliRequestOptions = {},
+): Promise<BilibiliFolderPage> {
+  return fetchFavoritePageInternal(http, mediaId, pageNumber, credentials, options);
+}
+
+/**
+ * One cookie-free page. Non-zero API codes and `data:null` are reported as
+ * "not public", never as an expired account: there is no account here to expire.
+ */
+export async function fetchAnonymousFavoritePage(
+  mediaId: string,
+  http: HttpClient,
+  pageNumber: number,
+  options: BilibiliRequestOptions = {},
+): Promise<BilibiliFolderPage> {
+  return fetchFavoritePageInternal(http, mediaId, pageNumber, null, options);
+}
+
+async function fetchFavoritePageInternal(
+  http: HttpClient,
+  mediaId: string,
+  pageNumber: number,
+  credentials: BilibiliCredentials | null,
+  options: BilibiliRequestOptions,
+): Promise<BilibiliFolderPage> {
   const page = Math.max(1, Math.trunc(pageNumber));
+  const label = "Bilibili favorite page " + page;
+  const anonymous = credentials === null;
   return withRateLimitRetry(async () => {
-    const response = await getBilibiliJson(
-      http,
-      BILIBILI_API_BASE +
-        "/x/v3/fav/resource/list?media_id=" +
-        encodeURIComponent(mediaId) +
-        "&pn=" +
-        String(page) +
-        "&ps=" +
-        String(FAV_PAGE_SIZE) +
-        "&platform=web",
-      "Bilibili favorite page " + page,
-      { headers: apiHeaders(credentials) },
-    );
-    const envelope = readEnvelope(response.body, "Bilibili favorite page " + page);
-    const data = requireRecord(
-      requireData(envelope.data, "Bilibili favorite page " + page),
-      "Bilibili favorite page " + page,
-    );
+    let response;
+    try {
+      response = await getBilibiliJson(
+        http,
+        BILIBILI_API_BASE +
+          "/x/v3/fav/resource/list?media_id=" +
+          encodeURIComponent(mediaId) +
+          "&pn=" +
+          String(page) +
+          "&ps=" +
+          String(FAV_PAGE_SIZE) +
+          "&platform=web",
+        label,
+        { headers: credentials === null ? anonymousHeaders() : apiHeaders(credentials) },
+      );
+    } catch (cause) {
+      throw asFolderAccessError(cause, anonymous, label);
+    }
+
+    let envelope;
+    try {
+      envelope = readEnvelope(response.body, label);
+    } catch (cause) {
+      throw asFolderAccessError(cause, anonymous, label);
+    }
+    if (envelope.data === null || envelope.data === undefined) {
+      if (anonymous) {
+        throw new BilibiliFolderPrivateError(label, envelope.code);
+      }
+      throw new BilibiliError(
+        "unauthorized",
+        label + ": data is null, the session is missing or expired",
+      );
+    }
+    const data = requireRecord(envelope.data, label);
 
     const rawMedias = data.medias;
     if (rawMedias !== null && rawMedias !== undefined && !Array.isArray(rawMedias)) {
-      throw new BilibiliError(
-        "payload",
-        "Bilibili favorite page " + page + ": medias is not an array",
-      );
+      throw new BilibiliError("payload", label + ": medias is not an array");
     }
     const medias = Array.isArray(rawMedias) ? rawMedias : [];
 
@@ -250,10 +337,7 @@ export async function fetchFavoritePage(
     // contract break, not "stop here", because guessing could silently truncate.
     const hasMore = readBoolean(data, "has_more");
     if (hasMore === null) {
-      throw new BilibiliError(
-        "payload",
-        "Bilibili favorite page " + page + ": payload has no boolean has_more",
-      );
+      throw new BilibiliError("payload", label + ": payload has no boolean has_more");
     }
 
     const items: ImportedItem[] = [];
@@ -263,8 +347,40 @@ export async function fetchFavoritePage(
         items.push(item);
       }
     }
-    return { pageNumber: page, items, hasMore };
+
+    const rawInfo = data.info;
+    const folder = isRecord(rawInfo) ? mapFavoriteFolder(rawInfo) : null;
+
+    // Defensive variant of "not public": some deployments answer code 0 with a
+    // state flag / a count that the anonymous caller cannot actually page.
+    if (anonymous && isRecord(rawInfo)) {
+      const state = readNumber(rawInfo, "state");
+      if (state !== null && state !== 0) {
+        throw new BilibiliFolderPrivateError(label, envelope.code);
+      }
+      const declaredCount = readNumber(rawInfo, "media_count");
+      if (page === 1 && medias.length === 0 && declaredCount !== null && declaredCount > 0) {
+        throw new BilibiliFolderPrivateError(label, envelope.code);
+      }
+    }
+
+    return { pageNumber: page, items, hasMore, folder };
   }, options);
+}
+
+/**
+ * A cookie-free request has no session to expire: any API-level refusal or
+ * missing data means "not public". Rate limits and transport failures keep
+ * their own class so the caller can still back off / retry.
+ */
+function asFolderAccessError(cause: unknown, anonymous: boolean, label: string): unknown {
+  if (!anonymous || !(cause instanceof BilibiliError)) {
+    return cause;
+  }
+  if (cause.kind === "api" || cause.kind === "unauthorized") {
+    return new BilibiliFolderPrivateError(label, cause.apiCode);
+  }
+  return cause;
 }
 
 /**
@@ -276,6 +392,31 @@ export async function importFavoriteFolder(
   credentials: BilibiliCredentials,
   mediaId: string,
   options: ImportFavoritesOptions = {},
+): Promise<ImportFavoritesSummary> {
+  return importFavoritePages(
+    (page) => fetchFavoritePage(http, credentials, mediaId, page, options),
+    options,
+  );
+}
+
+/**
+ * Cookie-free import loop for a public folder (IMPORT-BILIBILI §7.3). Same
+ * pacing and cancellation contract as the signed chain, but no credential.
+ */
+export async function fetchFolderAnonymously(
+  mediaId: string,
+  http: HttpClient,
+  options: ImportFavoritesOptions = {},
+): Promise<ImportFavoritesSummary> {
+  return importFavoritePages(
+    (page) => fetchAnonymousFavoritePage(mediaId, http, page, options),
+    options,
+  );
+}
+
+async function importFavoritePages(
+  fetchPage: (pageNumber: number) => Promise<BilibiliFavoritePage>,
+  options: ImportFavoritesOptions,
 ): Promise<ImportFavoritesSummary> {
   const sleep = options.sleep ?? defaultSleep;
   const pageDelayMs = options.pageDelayMs ?? FAV_PAGE_DELAY_MS;
@@ -290,7 +431,7 @@ export async function importFavoriteFolder(
     if (isCancelled()) {
       return { pagesFetched, itemsFetched, hasMore, cancelled: true };
     }
-    const result = await fetchFavoritePage(http, credentials, mediaId, page, options);
+    const result = await fetchPage(page);
     pagesFetched += 1;
     itemsFetched += result.items.length;
     hasMore = result.hasMore;

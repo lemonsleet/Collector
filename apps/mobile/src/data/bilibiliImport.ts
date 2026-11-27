@@ -1,11 +1,18 @@
 import {
   BilibiliError,
+  fetchFolderAnonymously,
   importFavoriteFolder,
-  type BilibiliCredentials,
+  isBilibiliFolderPrivate,
+  type ImportFavoritesOptions,
+  type ImportFavoritesSummary,
   type ImportedItem,
 } from "@collector/core";
 
-import { markBilibiliAccountExpired, readBilibiliAccount } from "../platform/secureStore";
+import {
+  markBilibiliAccountExpired,
+  readBilibiliAccount,
+  type BilibiliStoredAccount,
+} from "../platform/secureStore";
 import { appHttpClient } from "./http";
 import { ingestImported, type IngestImportedInput } from "./ingest";
 import { writeBilibiliSyncCursor } from "./syncState";
@@ -19,7 +26,8 @@ import { writeBilibiliSyncCursor } from "./syncState";
  * fully processed page.
  *
  * Per-item failures are isolated: one bad row is recorded in \`failed\` and the
- * batch continues. Only a transport/rate-limit/auth failure pauses the run.
+ * batch continues. Only a transport/rate-limit/auth/visibility failure pauses
+ * the run.
  */
 
 export interface ImportFolderTarget {
@@ -32,11 +40,18 @@ export interface ImportFolderTarget {
   readonly startPage: number;
   /** Items already handled in this folder by an earlier run (progress seed). */
   readonly processedBefore: number;
+  /**
+   * First transport to try. "anonymous" is the public-folder default; the
+   * preview marks a private folder "authenticated" after reading it through an
+   * already stored QR session.
+   */
+  readonly access?: "anonymous" | "authenticated";
 }
 
 export type BilibiliImportPhase = "running" | "paused" | "done" | "cancelled";
 
-export type BilibiliImportPauseReason = "rate_limited" | "unauthorized" | "network" | "failed";
+export type BilibiliImportPauseReason =
+  "rate_limited" | "private" | "unauthorized" | "network" | "failed";
 
 export interface ImportFailure {
   readonly item: ImportedItem;
@@ -227,34 +242,22 @@ export async function runBilibiliImport(
     }
   };
 
-  let credentials: BilibiliCredentials;
-  try {
-    const account = await readBilibiliAccount();
-    if (account === null) {
-      state.phase = "paused";
-      state.pauseReason = "unauthorized";
-      state.message = "未登录或登录已过期";
-      state.finishedAt = Date.now();
-      publish(true);
-      return snapshot(state);
+  // Public folders never need a session. The stored account is read lazily and
+  // only when a folder is private (or was previewed through the signed chain),
+  // so a disconnected phone can run a public import end to end.
+  let cachedAccount: BilibiliStoredAccount | null | undefined;
+  const readUsableAccount = async (): Promise<BilibiliStoredAccount | null> => {
+    if (cachedAccount !== undefined) {
+      return cachedAccount;
     }
-    credentials = account.credentials;
-    if (account.authState === "expired") {
-      state.phase = "paused";
-      state.pauseReason = "unauthorized";
-      state.message = "登录已过期，请重新扫码";
-      state.finishedAt = Date.now();
-      publish(true);
-      return snapshot(state);
+    try {
+      const account = await readBilibiliAccount();
+      cachedAccount = account !== null && account.authState === "connected" ? account : null;
+    } catch {
+      cachedAccount = null;
     }
-  } catch {
-    state.phase = "paused";
-    state.pauseReason = "failed";
-    state.message = "读取本机登录状态失败";
-    state.finishedAt = Date.now();
-    publish(true);
-    return snapshot(state);
-  }
+    return cachedAccount;
+  };
 
   const folderOffset = seed?.folderOffset ?? 0;
 
@@ -298,31 +301,63 @@ export async function runBilibiliImport(
       state.folderProcessed += 1;
     };
 
+    const importOptions: ImportFavoritesOptions = {
+      startPage: target.startPage,
+      isCancelled: params.isCancelled,
+      onPage: async (page) => {
+        // A page is the unit of work: cancellation is checked by the core
+        // loop between pages, so a stop never leaves a half-imported page and
+        // a resume point that would double-count its items.
+        state.currentPage = page.pageNumber;
+        for (const item of page.items) {
+          await importOne(item);
+          publish(false);
+        }
+        state.pagesFetched += 1;
+        state.completedPage = page.pageNumber;
+        await writeCursor(target.mediaId, page.pageNumber, state.folderProcessed, "running", null);
+        publish(true);
+      },
+    };
+
     try {
-      const summary = await importFavoriteFolder(appHttpClient, credentials, target.mediaId, {
-        startPage: target.startPage,
-        isCancelled: params.isCancelled,
-        onPage: async (page) => {
-          // A page is the unit of work: cancellation is checked by the core
-          // loop between pages, so a stop never leaves a half-imported page and
-          // a resume point that would double-count its items.
-          state.currentPage = page.pageNumber;
-          for (const item of page.items) {
-            await importOne(item);
-            publish(false);
-          }
-          state.pagesFetched += 1;
-          state.completedPage = page.pageNumber;
-          await writeCursor(
-            target.mediaId,
-            page.pageNumber,
-            state.folderProcessed,
-            "running",
-            null,
+      let summary: ImportFavoritesSummary;
+      if (target.access === "authenticated") {
+        // Previewed through the signed chain: skip the doomed anonymous probe.
+        const account = await readUsableAccount();
+        if (account === null) {
+          throw new BilibiliError(
+            "unauthorized",
+            "Bilibili import: this folder needs a stored session",
           );
-          publish(true);
-        },
-      });
+        }
+        summary = await importFavoriteFolder(
+          appHttpClient,
+          account.credentials,
+          target.mediaId,
+          importOptions,
+        );
+      } else {
+        try {
+          summary = await fetchFolderAnonymously(target.mediaId, appHttpClient, importOptions);
+        } catch (cause) {
+          if (!isBilibiliFolderPrivate(cause)) {
+            throw cause;
+          }
+          const account = await readUsableAccount();
+          if (account === null) {
+            throw cause;
+          }
+          // A folder can turn private between pages, so continue from the last
+          // page that was fully ingested rather than from page 1.
+          const resumePage = Math.max(1, state.completedPage + 1);
+          state.currentPage = resumePage;
+          summary = await importFavoriteFolder(appHttpClient, account.credentials, target.mediaId, {
+            ...importOptions,
+            startPage: resumePage,
+          });
+        }
+      }
 
       if (summary.cancelled) {
         await writeCursor(
@@ -340,18 +375,21 @@ export async function runBilibiliImport(
 
       await writeCursor(target.mediaId, state.currentPage, state.folderProcessed, "done", null);
     } catch (cause) {
+      const reason = classify(cause);
       state.phase = "paused";
-      state.pauseReason = classify(cause);
-      state.message = describe(cause);
+      state.pauseReason = reason;
+      // "private" has no useful developer detail to show; the UI renders its
+      // copy from pauseReason, just like the other non-failure pause reasons.
+      state.message = reason === "private" ? null : describe(cause);
       state.finishedAt = Date.now();
       await writeCursor(
         target.mediaId,
         state.completedPage,
         state.folderProcessed,
         "paused",
-        state.pauseReason,
+        reason,
       );
-      if (state.pauseReason === "unauthorized") {
+      if (reason === "unauthorized") {
         try {
           await markBilibiliAccountExpired();
         } catch {
@@ -472,6 +510,9 @@ function snapshot(state: RunState): BilibiliImportRun {
 }
 
 function classify(cause: unknown): BilibiliImportPauseReason {
+  if (isBilibiliFolderPrivate(cause)) {
+    return "private";
+  }
   if (cause instanceof BilibiliError) {
     switch (cause.kind) {
       case "rate_limited":

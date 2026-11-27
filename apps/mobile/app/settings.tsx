@@ -96,14 +96,14 @@ export default function SettingsScreen() {
 
   const bilibiliValue =
     bilibiliStatus === "unknown"
-      ? "读取中…"
+      ? t.bilibili.row.valueUnknown
       : bilibiliStatus === "connected"
         ? bilibiliName !== null
-          ? "已连接 · " + bilibiliName
-          : "已连接"
+          ? t.bilibili.account.connectedAs(bilibiliName)
+          : t.bilibili.row.valueConnected
         : bilibiliStatus === "expired"
-          ? "已过期"
-          : "未连接";
+          ? t.bilibili.row.valueExpired
+          : t.bilibili.row.valueDisconnected;
 
   const aiValue =
     failure !== null
@@ -260,9 +260,9 @@ export default function SettingsScreen() {
         <View className="overflow-hidden rounded-xl border border-line">
           <SettingsRow
             variant="nav"
-            label="B站"
+            label={t.bilibili.row.label}
             value={bilibiliValue}
-            description="只读导入收藏夹，不会修改你的账号"
+            description={t.bilibili.row.description}
             onPress={() => router.push("/settings/bilibili")}
           />
         </View>
