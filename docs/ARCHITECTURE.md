@@ -224,6 +224,31 @@ CREATE VIRTUAL TABLE items_fts USING fts5(
 - **不含图片二进制**（已拍板）：`coverPath` 是相对路径，换机后可能失效，导出页必须明说。
 - 字段一旦发布只增不减；新增字段必须可选，导入器忽略未知字段。
 - 导入策略（M2）：按 `urlCanonical` 判重，冲突以本地为准，先预演计数再写入。
+### 3.6 平台注册表（2026-11-27 追加，解决多平台扩展）
+
+**问题**：`platform` 目前是 TS 联合类型 `bilibili | youtube | web | image | note`，每加一个平台都要改核心类型与 UI。
+**决定**：改成数据驱动注册表，代码只认 `platform: string` + 注册表校验。
+
+```sql
+platforms(
+  id TEXT PRIMARY KEY,            -- bilibili / youtube / web / image / douyin ...
+  name TEXT NOT NULL,             -- 展示名（可本地化 key）
+  icon TEXT, color TEXT,
+  url_patterns TEXT NOT NULL,     -- JSON 数组，正则字符串
+  parser_key TEXT,                -- 解析器标识，可空=只存链接
+  deep_link_scheme TEXT,          -- 打开原文优先尝试，可空
+  enabled INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+```
+
+规则：
+
+1. `items.platform` 仍存 id 字符串，**不加外键**（历史数据即使平台被删也要能读）。
+2. 新增平台 = 插入一行 + 可选实现一个 Parser；不改核心类型、不改 UI（chips 由注册表渲染）。
+3. 关闭平台（`enabled=0`）只影响新采集与 chips 显示，不影响已有条目。
+4. `web` / `image` / `note` 作为内置兜底平台保留。
+
 ## 4. 采集管线
 
 ```
