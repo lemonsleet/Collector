@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { ingest } from "../data/ingest";
 import { toSharePayload, type SharePayload } from "../platform/shareIntent";
+import { error, success, warning } from "./haptics";
 import { useToast } from "./toast";
 
 /**
@@ -29,6 +30,7 @@ export function ShareIntentBridge() {
         const result = await ingest(payload.input);
         resetShareIntent();
         if (result.duplicated) {
+          warning();
           show({
             kind: "already",
             text: "已在收藏里",
@@ -57,7 +59,11 @@ export function ShareIntentBridge() {
             onAction: () => openItem(result.item.id),
           });
         }
+        if (!result.duplicated) {
+          success();
+        }
       } catch {
+        error();
         show({
           kind: "failed",
           text: "没存上",
@@ -84,6 +90,7 @@ export function ShareIntentBridge() {
     if (payload === null) {
       resetShareIntent();
       if ((shareIntent.files?.length ?? 0) > 0) {
+        error();
         show({ kind: "failed", text: "这个文件存不了" });
       }
       return;

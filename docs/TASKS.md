@@ -195,9 +195,10 @@
 
 | # | 任务 | Owner | 状态 |
 |---|---|---|---|
-| I.1 | 交互底座 POC：bottom-sheet 替换粘贴弹层、FAB/Toast 换 Reanimated、reusables 式 Button | DEV | 🔄 doing |
+| I.1 | 交互底座 POC：bottom-sheet、FAB/Toast 换 Reanimated、reusables 式 Button | DEV | ✅ done（真机验收通过） |
 | I.2 | 全量迁移 16 个组件到新基线（POC 通过后） | DEV | ⏳ |
-| I.3 | 文案集中到 `src/i18n/copy.ts`（现已开始，新文案必须走它） | DEV | 🔄 进行中 |
+| I.3 | 文案集中到 `src/i18n/copy.ts` | DEV | 🔄 进行中（新文案已强制走它） |
+| I.3b | 触感反馈（语义分级 + 设置开关）与键盘安全 footer | DEV | ✅ done |
 | I.4 | 接入 i18next + expo-localization，中英切换（功能完成后） | DEV | ⏳ |
 | I.5 | **平台注册表改造**（platform 从枚举改数据驱动，趁只有 4 个平台时做） | DEV | ⏳ |
 | I.6 | 平台 chips 过滤（由注册表生成） | DEV | ⏳ |

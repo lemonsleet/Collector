@@ -23,6 +23,7 @@ import {
   SettingsRow,
   TextField,
 } from "../../src/ui/components";
+import { error, success } from "../../src/ui/haptics";
 import { layout } from "../../src/ui/tokens";
 import { useToast } from "../../src/ui/toast";
 import { useColors } from "../../src/ui/useColors";
@@ -112,8 +113,10 @@ export default function AiSettingsScreen() {
       }
       if (written) {
         enqueuePendingSummaries();
+        success();
         show({ kind: "saved", text: "Key 已保存" });
       } else {
+        error();
         show({ kind: "failed", text: "没存住 Key" });
       }
     })();
@@ -142,6 +145,12 @@ export default function AiSettingsScreen() {
       const failure = testFailureView(result);
       setTestFailure(failure);
       setTestPassed(failure === null);
+      // Outcome-only: the press itself gets no tap, so a failed test is one buzz.
+      if (failure === null) {
+        success();
+      } else {
+        error();
+      }
     } finally {
       setTesting(false);
     }
@@ -165,12 +174,14 @@ export default function AiSettingsScreen() {
       await refreshConfig();
       // Items saved while AI was off can be organized now.
       enqueuePendingSummaries();
+      success();
       if (router.canGoBack()) {
         router.back();
       } else {
         router.replace("/settings");
       }
     } catch {
+      error();
       setSaveFailed(true);
     } finally {
       setSaving(false);
@@ -341,7 +352,10 @@ function TestResultLine({
  * Copy from PRD §6.4 P7. No "操作失败": each class names what is wrong and, when
  * the user can act, what to do.
  */
-const TEST_FAILURE_COPY: Record<TestFailureView, { readonly title: string; readonly retry: boolean }> = {
+const TEST_FAILURE_COPY: Record<
+  TestFailureView,
+  { readonly title: string; readonly retry: boolean }
+> = {
   unauthorized: { title: "Key 无效 · 检查是否复制完整", retry: true },
   payment_required: { title: "余额不足 · 该服务商账户需要充值", retry: false },
   rate_limited: { title: "请求过于频繁 · 等一会儿再试", retry: true },

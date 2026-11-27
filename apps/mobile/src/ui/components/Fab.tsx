@@ -3,6 +3,7 @@ import { Pressable, useColorScheme } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { t } from "../../i18n/copy";
+import { tap } from "../haptics";
 import { elevationFor, layout } from "../tokens";
 import { useColors } from "../useColors";
 
@@ -53,6 +54,7 @@ export function Fab({ onPress, bottom, label = t.fab.label }: FabProps) {
         accessibilityLabel={label}
         onPress={onPress}
         onPressIn={() => {
+          tap();
           scale.value = withSpring(PRESSED_SCALE, PRESS_SPRING);
         }}
         onPressOut={() => {

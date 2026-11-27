@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { resumeEnrichOnLaunch } from "../src/data/ingest";
+import { useHapticsStore } from "../src/state/hapticsStore";
 import { ShareIntentBridge } from "../src/ui/ShareIntentBridge";
 import { useColors } from "../src/ui/useColors";
 import { ToastProvider } from "../src/ui/toast";
@@ -43,6 +44,9 @@ function RootStack() {
   // never wait for it, and the queue is serial.
   useEffect(() => {
     resumeEnrichOnLaunch();
+    // Hydrate the haptics switch once per launch; until it resolves the helper
+    // defaults to on, so the very first tap is never silent by accident.
+    void useHapticsStore.getState().refresh();
   }, []);
 
   return (

@@ -9,8 +9,10 @@ import { enqueuePendingSummaries } from "../src/data/ingest";
 import { t } from "../src/i18n/copy";
 import { writeSendToProvider } from "../src/platform/secureStore";
 import { useAiConfigStore } from "../src/state/aiStore";
+import { useHapticsStore } from "../src/state/hapticsStore";
 import { IconButton, SectionHeader, SettingsRow } from "../src/ui/components";
 import { Button } from "../src/ui/components/ui/button";
+import { error, selection } from "../src/ui/haptics";
 import { hitSlop, layout } from "../src/ui/tokens";
 import { useToast } from "../src/ui/toast";
 import { useColors } from "../src/ui/useColors";
@@ -18,8 +20,8 @@ import { useColors } from "../src/ui/useColors";
 /**
  * P6 settings (PRD §6.4 P6, SCREENS §P6).
  *
- * Three "is it still alive" groups: AI, data, about. No skeleton: everything is
- * read synchronously from the session cache. The export row is a placeholder
+ * Four "is it still alive" groups: AI, interaction, data, about. No skeleton:
+ * everything is read synchronously from the session cache. The export row is a placeholder
  * until the D slice ships the exporter, and it says so rather than pretending.
  */
 export default function SettingsScreen() {
@@ -32,7 +34,11 @@ export default function SettingsScreen() {
   const failure = useAiConfigStore((state) => state.failure);
   const refresh = useAiConfigStore((state) => state.refresh);
 
+  const hapticsEnabled = useHapticsStore((state) => state.enabled);
+  const setHapticsEnabled = useHapticsStore((state) => state.setEnabled);
+
   const [togglePending, setTogglePending] = useState(false);
+  const [hapticsPending, setHapticsPending] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
@@ -43,7 +49,13 @@ export default function SettingsScreen() {
   );
 
   const aiValue =
-    failure !== null ? "读取失败" : configured === null ? "读取中…" : configured ? "已配置" : "未配置";
+    failure !== null
+      ? "读取失败"
+      : configured === null
+        ? "读取中…"
+        : configured
+          ? "已配置"
+          : "未配置";
 
   const onToggleSend = async (next: boolean): Promise<void> => {
     if (togglePending) {
@@ -53,14 +65,46 @@ export default function SettingsScreen() {
     try {
       await writeSendToProvider(next);
       await refresh();
+      selection();
       if (next) {
         // Switched back on: items saved while it was off can be organized now.
         enqueuePendingSummaries();
       }
     } catch {
-      show({ kind: "failed", text: "没保存成功", actionLabel: "重试", onAction: () => void onToggleSend(next) });
+      error();
+      show({
+        kind: "failed",
+        text: "没保存成功",
+        actionLabel: "重试",
+        onAction: () => void onToggleSend(next),
+      });
     } finally {
       setTogglePending(false);
+    }
+  };
+
+  const onToggleHaptics = async (next: boolean): Promise<void> => {
+    if (hapticsPending) {
+      return;
+    }
+    // Turning feedback off is itself a switch flip, so give the last tick before
+    // the flag flips. Turning it on cannot tick until the write succeeds.
+    if (!next) {
+      selection();
+    }
+    setHapticsPending(true);
+    try {
+      const saved = await setHapticsEnabled(next);
+      if (!saved) {
+        error();
+        show({ kind: "failed", text: t.settings.hapticsSaveFailed });
+        return;
+      }
+      if (next) {
+        selection();
+      }
+    } finally {
+      setHapticsPending(false);
     }
   };
 
@@ -121,6 +165,17 @@ export default function SettingsScreen() {
             {t.settings.readFailedRetry}
           </Button>
         ) : null}
+
+        <SectionHeader title={t.settings.interaction} className="mt-6" />
+        <View className="overflow-hidden rounded-xl border border-line">
+          <SettingsRow
+            variant="toggle"
+            label={t.settings.haptics}
+            toggle={{ value: hapticsEnabled, onChange: (next) => void onToggleHaptics(next) }}
+            disabled={hapticsPending}
+          />
+        </View>
+        <Text className="mt-2 text-meta text-ink-subtle">{t.settings.hapticsDescription}</Text>
 
         <SectionHeader title="数据" className="mt-6" />
         <View className="overflow-hidden rounded-xl border border-line">
@@ -184,15 +239,9 @@ function ExpandableRow({
         className="min-h-14 flex-row items-center bg-surface px-4 active:bg-sunken"
       >
         <Text className="flex-1 text-label text-ink">{label}</Text>
-        <Ionicons
-          name={open ? "chevron-up" : "chevron-down"}
-          size={20}
-          color={colors.inkSubtle}
-        />
+        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={20} color={colors.inkSubtle} />
       </Pressable>
-      {open ? (
-        <Text className="bg-surface px-4 pb-3 text-meta text-ink-subtle">{body}</Text>
-      ) : null}
+      {open ? <Text className="bg-surface px-4 pb-3 text-meta text-ink-subtle">{body}</Text> : null}
     </View>
   );
 }

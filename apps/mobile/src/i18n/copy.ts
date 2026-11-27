@@ -46,6 +46,10 @@ const zh = {
   },
   settings: {
     readFailedRetry: "读取失败 · 重试",
+    interaction: "交互",
+    haptics: "触感反馈",
+    hapticsDescription: "关闭后按键、保存与删除都不再振动",
+    hapticsSaveFailed: "触感设置没保存成功",
   },
 };
 
@@ -78,6 +82,10 @@ const en: Copy = {
   },
   settings: {
     readFailedRetry: "Read failed · Retry",
+    interaction: "Interaction",
+    haptics: "Haptic feedback",
+    hapticsDescription: "Turns off vibration for presses, saves and deletes",
+    hapticsSaveFailed: "Could not save the haptic preference",
   },
 };
 

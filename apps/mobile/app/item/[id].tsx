@@ -4,25 +4,11 @@ import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Image,
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Image, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../../src/data/changeBus";
-import {
-  getById,
-  getEnrichError,
-  restore,
-  softDelete,
-  updateNotes,
-} from "../../src/data/itemRepo";
+import { getById, getEnrichError, restore, softDelete, updateNotes } from "../../src/data/itemRepo";
 import { retryEnrich } from "../../src/data/ingest";
 import { useAiConfigStore } from "../../src/state/aiStore";
 import { useFeedStore } from "../../src/state/feedStore";
@@ -41,6 +27,7 @@ import {
   type IoniconName,
 } from "../../src/ui/components";
 import { formatDuration, relativeTime } from "../../src/ui/format";
+import { error, tap, warning } from "../../src/ui/haptics";
 import { cardState, coverSource, displayTitle } from "../../src/ui/itemView";
 import { layout } from "../../src/ui/tokens";
 import { useToast } from "../../src/ui/toast";
@@ -82,6 +69,8 @@ export default function ItemDetailScreen() {
     }
   }, [router]);
   const notesDirty = useRef(false);
+  /** One error buzz per failed notes autosave, not one per keystroke burst. */
+  const notesErrorNotified = useRef(false);
   const deletingRef = useRef(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -158,6 +147,7 @@ export default function ItemDetailScreen() {
         // the write that matches the current text may clear the dirty flag.
         if (value === notesRef.current) {
           notesDirty.current = false;
+          notesErrorNotified.current = false;
           setSaveStatus("saved");
           if (savedTimerRef.current !== null) {
             clearTimeout(savedTimerRef.current);
@@ -165,6 +155,10 @@ export default function ItemDetailScreen() {
           savedTimerRef.current = setTimeout(() => setSaveStatus("idle"), 1500);
         }
       } catch {
+        if (!notesErrorNotified.current) {
+          notesErrorNotified.current = true;
+          error();
+        }
         setSaveStatus("error");
       }
     },
@@ -215,17 +209,20 @@ export default function ItemDetailScreen() {
     try {
       deletingRef.current = true;
       await softDelete(item.id);
+      warning();
       show({
         kind: "deleted",
         text: "已删除",
         actionLabel: "撤销",
         onAction: () => {
+          tap();
           void restore(item.id);
         },
       });
       goBack();
     } catch {
       deletingRef.current = false;
+      error();
       show({
         kind: "failed",
         text: "没删掉",
@@ -267,7 +264,13 @@ export default function ItemDetailScreen() {
       setItem(next);
       setEnrichError(await getEnrichError(item.id));
     } catch {
-      show({ kind: "failed", text: "没整理成", actionLabel: "重试", onAction: () => void onRetry() });
+      error();
+      show({
+        kind: "failed",
+        text: "没整理成",
+        actionLabel: "重试",
+        onAction: () => void onRetry(),
+      });
     } finally {
       setRetrying(false);
     }
@@ -517,12 +520,7 @@ export default function ItemDetailScreen() {
               onPress={() => void onCopyLink()}
             />
           ) : null}
-          <ActionRow
-            icon="trash-outline"
-            label="删除"
-            danger
-            onPress={() => void onDelete()}
-          />
+          <ActionRow icon="trash-outline" label="删除" danger onPress={() => void onDelete()} />
         </View>
         <Text className="mt-2 text-meta text-ink-subtle">删除后 5 秒内可以撤销。</Text>
         {item.status === "failed" && offline ? (
@@ -647,9 +645,7 @@ function ActionRow({
       }
     >
       <Ionicons name={icon} size={20} color={danger ? colors.danger : colors.ink} />
-      <Text className={"ml-3 text-label " + (danger ? "text-danger" : "text-ink")}>
-        {label}
-      </Text>
+      <Text className={"ml-3 text-label " + (danger ? "text-danger" : "text-ink")}>{label}</Text>
     </Pressable>
   );
 }

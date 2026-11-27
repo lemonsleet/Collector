@@ -16,6 +16,7 @@ import * as SecureStore from "expo-secure-store";
 export const AI_API_KEY_STORAGE_KEY = "collector.ai.deepseek.apiKey";
 export const AI_MODEL_STORAGE_KEY = "collector.ai.deepseek.model";
 export const AI_SEND_TO_PROVIDER_STORAGE_KEY = "collector.ai.sendToProvider";
+export const HAPTICS_ENABLED_STORAGE_KEY = "collector.ui.hapticsEnabled";
 
 const FLAG_ON = "1";
 const FLAG_OFF = "0";
@@ -91,6 +92,22 @@ export async function readSendToProvider(): Promise<boolean> {
 
 export async function writeSendToProvider(enabled: boolean): Promise<void> {
   await writeRaw(AI_SEND_TO_PROVIDER_STORAGE_KEY, enabled ? FLAG_ON : FLAG_OFF);
+}
+
+/**
+ * Haptic feedback switch; defaults to on (P6).
+ *
+ * Not a secret, but it rides the same store as the AI switch because that is the
+ * app's existing preference mechanism and M1's SQLite schema is frozen — no new
+ * table is worth a boolean.
+ */
+export async function readHapticsEnabled(): Promise<boolean> {
+  const raw = await readRaw(HAPTICS_ENABLED_STORAGE_KEY);
+  return raw !== FLAG_OFF;
+}
+
+export async function writeHapticsEnabled(enabled: boolean): Promise<void> {
+  await writeRaw(HAPTICS_ENABLED_STORAGE_KEY, enabled ? FLAG_ON : FLAG_OFF);
 }
 
 function describe(cause: unknown): string {

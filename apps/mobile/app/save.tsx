@@ -21,6 +21,7 @@ import { PlatformChip } from "../src/ui/components/PlatformChip";
 import { TextField } from "../src/ui/components/TextField";
 import { Button } from "../src/ui/components/ui/button";
 import { shortUrl } from "../src/ui/format";
+import { error, selection, success, tap, warning } from "../src/ui/haptics";
 import { hitSlop, layout } from "../src/ui/tokens";
 import { useColors } from "../src/ui/useColors";
 
@@ -77,6 +78,8 @@ export default function SaveScreen() {
   const sheetRef = useRef<BottomSheet>(null);
   const inputRef = useRef<TextInput>(null);
   const focusedOnce = useRef(false);
+  /** Selection haptic fires once, on the entrance settle (not on every re-open). */
+  const settledOnce = useRef(false);
   /** Navigation to run once the sheet has finished closing. */
   const pendingNav = useRef<(() => void) | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -218,6 +221,10 @@ export default function SaveScreen() {
         runPendingNav();
         return;
       }
+      if (!settledOnce.current) {
+        settledOnce.current = true;
+        selection();
+      }
       focusInput();
     },
     [focusInput, runPendingNav],
@@ -264,11 +271,14 @@ export default function SaveScreen() {
       if (result.duplicated) {
         setDuplicateId(result.item.id);
         setFeedback({ text: t.save.alreadySaved, tone: "info", action: "view" });
+        warning();
         setSaving(false);
         return;
       }
+      success();
       requestClose(() => openItem(result.item.id));
     } catch {
+      error();
       setFeedback({ text: t.save.saveFailed, tone: "error", action: "retry" });
       setSaving(false);
     }
@@ -282,8 +292,10 @@ export default function SaveScreen() {
     setFeedback(null);
     try {
       const result = await ingest({ kind: "note", text: trimmed, origin: "manual" });
+      success();
       requestClose(() => openItem(result.item.id));
     } catch {
+      error();
       setFeedback({ text: t.save.saveFailed, tone: "error", action: "retry" });
       setSaving(false);
     }
@@ -311,6 +323,7 @@ export default function SaveScreen() {
     if (feedback.action === "note") {
       void onSaveNote();
     } else if (feedback.action === "view" && duplicateId !== null) {
+      tap();
       requestClose(() => openItem(duplicateId));
     } else if (feedback.action === "retry") {
       if (preview === null) {
@@ -353,9 +366,19 @@ export default function SaveScreen() {
         topInset={insets.top}
         // Following the keyboard is the library's job now: the old
         // KeyboardAvoidingView (Android "height" / iOS "padding") is gone.
+        // "interactive" translates the whole sheet above the keyboard. On
+        // Android the library skips that offset when it is told adjustResize,
+        // because it expects the window itself to shrink. Expo SDK 57 is
+        // edge-to-edge, where adjustResize no longer resizes the window (RN
+        // reports IME insets instead), so the sheet stayed at 55% and the action
+        // row sat behind the keyboard. Telling the library adjustPan ("the
+        // window will not make room for you") makes it apply the offset itself.
+        // The field below must be a BottomSheetTextInput too: a plain TextInput
+        // never registers as the keyboard target, so the library drops the
+        // keyboard event instead of following it.
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
-        android_keyboardInputMode="adjustResize"
+        android_keyboardInputMode="adjustPan"
         enableBlurKeyboardOnGesture
         backdropComponent={renderBackdrop}
         backgroundStyle={{
@@ -366,112 +389,133 @@ export default function SaveScreen() {
         handleIndicatorStyle={{ backgroundColor: colors.line, width: 36, height: 4 }}
         onChange={handleChange}
       >
-        <BottomSheetScrollView
-          contentContainerStyle={{
-            paddingHorizontal: layout.pagePadding,
-            paddingBottom: insets.bottom + 16,
-          }}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {offline ? (
-            <View className="mt-2 overflow-hidden rounded-md">
-              <OfflineBanner variant="offline" text={t.save.offlineBanner} />
-            </View>
-          ) : null}
-
-          <Text className="mt-2 text-heading text-ink" accessibilityRole="header">
-            {t.save.title}
-          </Text>
-
-          <View className="mt-4">
-            <TextField
-              variant="multiline"
-              value={text}
-              onChangeText={(value) => {
-                setText(value);
-                setDuplicateId(null);
-                setFeedback(null);
-              }}
-              placeholder={t.save.placeholder}
-              inputRef={inputRef}
-              minHeight={96}
-              accessibilityLabel={t.save.inputLabel}
-            />
-          </View>
-
-          {/* asChild keeps this row's own layout while reusing the button's
-              press/semantics contract (Slot merges the classNames). */}
-          <Button
-            variant="link"
-            size="none"
-            asChild
-            hitSlop={hitSlop}
-            onPress={() => void onReadClipboard()}
+        {/* Content scrolls; the action row is a fixed footer so it can never be
+            scrolled out of reach or buried under the keyboard. */}
+        <View className="flex-1">
+          <BottomSheetScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{
+              paddingHorizontal: layout.pagePadding,
+              paddingBottom: 16,
+            }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
-            <Pressable
-              accessibilityRole="button"
-              className="mt-2 h-11 flex-row items-center self-start"
-            >
-              <Ionicons name="clipboard-outline" size={20} color={colors.accent} />
-              <Text className="ml-2 text-label text-accent">{t.save.readClipboard}</Text>
-            </Pressable>
-          </Button>
+            {offline ? (
+              <View className="mt-2 overflow-hidden rounded-md">
+                <OfflineBanner variant="offline" text={t.save.offlineBanner} />
+              </View>
+            ) : null}
 
-          {preview !== null ? (
-            <View className="mt-2 h-5 flex-row items-center">
-              <PlatformChip platform={preview.platform} />
-              <Text className="ml-2 flex-1 text-meta text-ink-subtle" numberOfLines={1}>
-                {shortUrl(preview.canonical)}
-              </Text>
+            <Text className="mt-2 text-heading text-ink" accessibilityRole="header">
+              {t.save.title}
+            </Text>
+
+            <View className="mt-4">
+              <TextField
+                variant="multiline"
+                value={text}
+                onChangeText={(value) => {
+                  setText(value);
+                  setDuplicateId(null);
+                  setFeedback(null);
+                }}
+                placeholder={t.save.placeholder}
+                inputRef={inputRef}
+                minHeight={96}
+                sheetInput
+                accessibilityLabel={t.save.inputLabel}
+              />
             </View>
-          ) : null}
 
-          {feedback !== null ? (
-            <View
-              className={
-                "mt-2 rounded-md p-3 " +
-                (feedback.tone === "error" ? "bg-danger-soft" : "bg-sunken")
-              }
-              accessibilityLiveRegion="polite"
+            {/* asChild keeps this row's own layout while reusing the button's
+              press/semantics contract (Slot merges the classNames). */}
+            <Button
+              variant="link"
+              size="none"
+              asChild
+              hitSlop={hitSlop}
+              onPress={() => void onReadClipboard()}
             >
-              <View className="flex-row items-center">
-                <Text
-                  className={
-                    "flex-1 text-meta " +
-                    (feedback.tone === "error" ? "text-danger" : "text-ink-muted")
-                  }
-                >
-                  {feedback.text}
+              <Pressable
+                accessibilityRole="button"
+                className="mt-2 h-11 flex-row items-center self-start"
+              >
+                <Ionicons name="clipboard-outline" size={20} color={colors.accent} />
+                <Text className="ml-2 text-label text-accent">{t.save.readClipboard}</Text>
+              </Pressable>
+            </Button>
+
+            {preview !== null ? (
+              <View className="mt-2 h-5 flex-row items-center">
+                <PlatformChip platform={preview.platform} />
+                <Text className="ml-2 flex-1 text-meta text-ink-subtle" numberOfLines={1}>
+                  {shortUrl(preview.canonical)}
                 </Text>
-                {feedback.action !== undefined ? (
-                  <Button
-                    variant="link"
-                    size="none"
-                    className="ml-2"
-                    hitSlop={hitSlop}
-                    onPress={runFeedbackAction}
+              </View>
+            ) : null}
+
+            {feedback !== null ? (
+              <View
+                className={
+                  "mt-2 rounded-md p-3 " +
+                  (feedback.tone === "error" ? "bg-danger-soft" : "bg-sunken")
+                }
+                accessibilityLiveRegion="polite"
+              >
+                <View className="flex-row items-center">
+                  <Text
+                    className={
+                      "flex-1 text-meta " +
+                      (feedback.tone === "error" ? "text-danger" : "text-ink-muted")
+                    }
                   >
-                    {feedbackActionLabel(feedback)}
-                  </Button>
-                ) : null}
+                    {feedback.text}
+                  </Text>
+                  {feedback.action !== undefined ? (
+                    <Button
+                      variant="link"
+                      size="none"
+                      className="ml-2"
+                      hitSlop={hitSlop}
+                      onPress={runFeedbackAction}
+                    >
+                      {feedbackActionLabel(feedback)}
+                    </Button>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
+          </BottomSheetScrollView>
+
+          <View
+            className="bg-surface"
+            style={{
+              paddingHorizontal: layout.pagePadding,
+              paddingTop: 12,
+              paddingBottom: insets.bottom + 16,
+            }}
+          >
+            <View className="flex-row gap-3">
+              <View className="flex-1">
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    tap();
+                    requestClose();
+                  }}
+                >
+                  {t.common.cancel}
+                </Button>
+              </View>
+              <View className="flex-1">
+                <Button onPress={() => void onSave()} disabled={!canSave} loading={saving}>
+                  {saving ? t.common.saving : t.common.save}
+                </Button>
               </View>
             </View>
-          ) : null}
-
-          <View className="mt-4 flex-row gap-3">
-            <View className="flex-1">
-              <Button variant="secondary" onPress={() => requestClose()}>
-                {t.common.cancel}
-              </Button>
-            </View>
-            <View className="flex-1">
-              <Button onPress={() => void onSave()} disabled={!canSave} loading={saving}>
-                {saving ? t.common.saving : t.common.save}
-              </Button>
-            </View>
           </View>
-        </BottomSheetScrollView>
+        </View>
       </BottomSheet>
     </View>
   );
