@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### 阶段 6 D 切片：导出备份（2026-11-27）
+
+#### Added
+- `packages/core/export`：`buildExportPayload` 与分页 `serializeExport`（契约对齐 §3.5）。
+- `apps/mobile/src/data/export.ts`：分页读 SQLite → 写 `.tmp` → 校验 → 改名 → 交付；取消/失败清理。
+- 设置页导出入口接真实现：进度、取消、失败重试、5 秒内联路径。
+
+#### Notes
+- Android 落盘改用系统目录选择器（SAF），iOS 用分享面板；原因见 PRD §7.6。
+- 导出内容不含密钥、登录态与图片二进制（已拍板：M1 只备份文字）。
+
 ### 阶段 3 门禁通过（2026-11-26）
 
 - 主人确认架构定稿。

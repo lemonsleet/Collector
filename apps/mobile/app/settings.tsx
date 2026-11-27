@@ -1,28 +1,37 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Constants from "expo-constants";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { exportBackup, type ExportProgress } from "../src/data/export";
 import { enqueuePendingSummaries } from "../src/data/ingest";
+import { getFeedCounts } from "../src/data/itemRepo";
 import { t } from "../src/i18n/copy";
 import { writeSendToProvider } from "../src/platform/secureStore";
 import { useAiConfigStore } from "../src/state/aiStore";
 import { useHapticsStore } from "../src/state/hapticsStore";
 import { IconButton, SectionHeader, SettingsRow } from "../src/ui/components";
 import { Button } from "../src/ui/components/ui/button";
-import { error, selection } from "../src/ui/haptics";
+import { error, selection, success } from "../src/ui/haptics";
 import { hitSlop, layout } from "../src/ui/tokens";
 import { useToast } from "../src/ui/toast";
 import { useColors } from "../src/ui/useColors";
+
+/** Progress is only worth showing when the export takes more than one page. */
+const EXPORT_PROGRESS_VISIBLE_OVER = 200;
+
+/** How long the inline "saved to ..." confirmation stays (SCREENS §P6). */
+const EXPORT_DONE_VISIBLE_MS = 5000;
 
 /**
  * P6 settings (PRD §6.4 P6, SCREENS §P6).
  *
  * Four "is it still alive" groups: AI, interaction, data, about. No skeleton:
- * everything is read synchronously from the session cache. The export row is a placeholder
- * until the D slice ships the exporter, and it says so rather than pretending.
+ * everything except the item count is read synchronously from the session cache.
+ * The export row runs the real backup (D slice): build, page-by-page write,
+ * then the system save panel; the row itself reports progress and cancellation.
  */
 export default function SettingsScreen() {
   const router = useRouter();
@@ -42,10 +51,41 @@ export default function SettingsScreen() {
   const [shareOpen, setShareOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
+  const [itemCount, setItemCount] = useState<number | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+  const [exportedPath, setExportedPath] = useState<string | null>(null);
+  const [exportFailed, setExportFailed] = useState(false);
+  // A ref, not state: a second tap in the same frame must see the guard already set.
+  const exportRunRef = useRef(false);
+  const cancelExportRef = useRef(false);
+  const restoreExportRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const loadItemCount = useCallback(async (): Promise<void> => {
+    try {
+      const counts = await getFeedCounts();
+      setItemCount(counts.total);
+    } catch {
+      // An unreadable database is already surfaced by the Feed; the export row
+      // simply keeps its neutral description.
+      setItemCount(null);
+    }
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       void refresh();
-    }, [refresh]),
+      void loadItemCount();
+    }, [refresh, loadItemCount]),
+  );
+
+  useEffect(
+    () => () => {
+      if (restoreExportRef.current !== null) {
+        clearTimeout(restoreExportRef.current);
+      }
+    },
+    [],
   );
 
   const aiValue =
@@ -109,6 +149,73 @@ export default function SettingsScreen() {
   };
 
   const version = Constants.expoConfig?.version ?? "1.0.0";
+
+  const exportProgressText =
+    exportProgress !== null && exportProgress.total > EXPORT_PROGRESS_VISIBLE_OVER
+      ? t.settings.export.progress(exportProgress.written, exportProgress.total)
+      : t.settings.export.busy;
+
+  const onExport = async (): Promise<void> => {
+    if (exportRunRef.current) {
+      return;
+    }
+    exportRunRef.current = true;
+    cancelExportRef.current = false;
+    if (restoreExportRef.current !== null) {
+      clearTimeout(restoreExportRef.current);
+      restoreExportRef.current = null;
+    }
+    setExportFailed(false);
+    setExportedPath(null);
+    setExportProgress(null);
+    setExporting(true);
+
+    try {
+      const outcome = await exportBackup({
+        appVersion: version,
+        isCancelled: () => cancelExportRef.current,
+        onProgress: (progress) => setExportProgress(progress),
+      });
+
+      if (outcome.status === "exported") {
+        success();
+        setItemCount(outcome.itemCount);
+        setExportedPath(outcome.displayPath);
+        show({
+          kind: "saved",
+          text: t.settings.export.done(outcome.itemCount, outcome.displayPath),
+        });
+        // SCREENS §P6: the inline confirmation restores after five seconds.
+        restoreExportRef.current = setTimeout(() => {
+          setExportedPath(null);
+          restoreExportRef.current = null;
+        }, EXPORT_DONE_VISIBLE_MS);
+        return;
+      }
+
+      if (outcome.status === "cancelled") {
+        show({ kind: "already", text: t.settings.export.cancelled });
+        return;
+      }
+
+      error();
+      setExportFailed(true);
+      show({
+        kind: "failed",
+        text: t.settings.export.failed,
+        actionLabel: t.common.retry,
+        onAction: () => void onExport(),
+      });
+    } finally {
+      setExporting(false);
+      setExportProgress(null);
+      exportRunRef.current = false;
+    }
+  };
+
+  const onCancelExport = (): void => {
+    cancelExportRef.current = true;
+  };
 
   const goBack = (): void => {
     if (router.canGoBack()) {
@@ -179,10 +286,57 @@ export default function SettingsScreen() {
 
         <SectionHeader title="数据" className="mt-6" />
         <View className="overflow-hidden rounded-xl border border-line">
-          <SettingsRow variant="action" label="导出备份（JSON）" value="下一版" disabled />
+          {exporting ? (
+            <View className="min-h-14 flex-row items-center bg-surface px-4">
+              <Text
+                className="flex-1 text-label text-ink"
+                numberOfLines={1}
+                accessibilityLiveRegion="polite"
+              >
+                {exportProgressText}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.common.cancel}
+                hitSlop={hitSlop}
+                onPress={onCancelExport}
+                className="ml-2 active:opacity-70"
+              >
+                <Text className="text-label text-accent">{t.common.cancel}</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <SettingsRow
+              variant="action"
+              label={t.settings.export.label}
+              description={itemCount === 0 ? t.settings.export.emptyHint : undefined}
+              onPress={() => void onExport()}
+            />
+          )}
+          {!exporting && exportedPath !== null ? (
+            <View className="border-t border-line bg-surface px-4 py-2">
+              <Text className="text-meta text-ink-subtle">
+                {t.settings.export.exportedTo(exportedPath)}
+              </Text>
+            </View>
+          ) : null}
+          {!exporting && exportFailed ? (
+            <View className="flex-row items-center border-t border-line bg-surface px-4 py-2">
+              <Text className="flex-1 text-meta text-danger">{t.settings.export.failed}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.common.retry}
+                hitSlop={hitSlop}
+                onPress={() => void onExport()}
+                className="ml-2 active:opacity-70"
+              >
+                <Text className="text-meta text-accent">{t.common.retry}</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
-        <Text className="mt-2 text-meta text-ink-subtle">数据只存在这台手机上。</Text>
-        <Text className="mt-1 text-meta text-ink-subtle">图片不包含在本次备份中。</Text>
+        <Text className="mt-2 text-meta text-ink-subtle">{t.settings.localOnly}</Text>
+        <Text className="mt-1 text-meta text-ink-subtle">{t.settings.imagesExcluded}</Text>
 
         <SectionHeader title="关于" className="mt-6" />
         <View className="overflow-hidden rounded-xl border border-line">

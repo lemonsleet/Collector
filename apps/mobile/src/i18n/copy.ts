@@ -50,6 +50,18 @@ const zh = {
     haptics: "触感反馈",
     hapticsDescription: "关闭后按键、保存与删除都不再振动",
     hapticsSaveFailed: "触感设置没保存成功",
+    localOnly: "数据只存在这台手机上。",
+    imagesExcluded: "图片不包含在本次备份中。",
+    export: {
+      label: "导出备份（JSON）",
+      emptyHint: "当前没有条目，会导出一个空备份",
+      busy: "正在导出…",
+      progress: (written: number, total: number) => `正在导出 ${written}/${total} 条`,
+      done: (count: number, path: string) => `已导出 ${count} 条 · ${path}`,
+      exportedTo: (path: string) => `已导出到 ${path}`,
+      cancelled: "已取消导出",
+      failed: "导出失败 · 空间不足？",
+    },
   },
 };
 
@@ -86,6 +98,18 @@ const en: Copy = {
     haptics: "Haptic feedback",
     hapticsDescription: "Turns off vibration for presses, saves and deletes",
     hapticsSaveFailed: "Could not save the haptic preference",
+    localOnly: "Data only lives on this phone.",
+    imagesExcluded: "Images are not included in this backup.",
+    export: {
+      label: "Export backup (JSON)",
+      emptyHint: "No items yet - this exports an empty backup",
+      busy: "Exporting…",
+      progress: (written, total) => `Exporting ${written}/${total} items`,
+      done: (count, path) => `Exported ${count} items · ${path}`,
+      exportedTo: (path) => `Saved to ${path}`,
+      cancelled: "Export cancelled",
+      failed: "Export failed · out of space?",
+    },
   },
 };
 
