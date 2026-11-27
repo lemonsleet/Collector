@@ -298,8 +298,8 @@ export default function ItemDetailScreen() {
       warning();
       show({
         kind: "deleted",
-        text: "已删除",
-        actionLabel: "撤销",
+        text: t.item.deleted,
+        actionLabel: t.item.undo,
         onAction: () => {
           tap();
           void restore(item.id);
@@ -311,8 +311,8 @@ export default function ItemDetailScreen() {
       error();
       show({
         kind: "failed",
-        text: "没删掉",
-        actionLabel: "重试",
+        text: t.item.deleteFailed,
+        actionLabel: t.common.retry,
         onAction: () => {
           void onDelete();
         },
@@ -325,7 +325,7 @@ export default function ItemDetailScreen() {
       return;
     }
     await Clipboard.setStringAsync(item.urlCanonical);
-    show({ kind: "saved", text: "已复制链接", durationMs: 3000 });
+    show({ kind: "saved", text: t.item.linkCopied, durationMs: 3000 });
   }, [item, show]);
 
   const onOpenOriginal = useCallback(async (): Promise<void> => {
@@ -335,7 +335,7 @@ export default function ItemDetailScreen() {
     try {
       await Linking.openURL(item.urlCanonical);
     } catch {
-      show({ kind: "failed", text: "打不开这个链接" });
+      show({ kind: "failed", text: t.item.openFailed });
     }
   }, [item, offline, show]);
 
@@ -367,8 +367,8 @@ export default function ItemDetailScreen() {
       error();
       show({
         kind: "failed",
-        text: "没整理成",
-        actionLabel: "重试",
+        text: t.item.enrichFailed,
+        actionLabel: t.common.retry,
         onAction: () => void onRetry(),
       });
     } finally {
@@ -379,7 +379,7 @@ export default function ItemDetailScreen() {
   const header = (
     <View className="bg-canvas" style={{ paddingTop: insets.top }}>
       <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label="返回" onPress={goBack} />
+        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
       </View>
     </View>
   );
@@ -387,7 +387,11 @@ export default function ItemDetailScreen() {
   const banner = offline ? (
     <OfflineBanner
       variant="offline"
-      text={pendingCount > 0 ? "离线 · " + pendingCount + " 条待整理" : "离线 · 浏览和备注正常"}
+      text={
+        pendingCount > 0
+          ? t.item.offlinePending(pendingCount)
+          : t.item.offlineDetailBanner
+      }
     />
   ) : null;
 
@@ -410,10 +414,10 @@ export default function ItemDetailScreen() {
         {banner}
         <ErrorState
           variant="full"
-          title={loadError === null ? "这条收藏已删除" : "数据打不开"}
-          reason={loadError === null ? "可能已被删除或链接已失效" : "本地数据库没有响应"}
+          title={loadError === null ? t.item.notFoundTitle : t.errors.dbTitle}
+          reason={loadError === null ? t.item.notFoundReason : t.errors.dbReason}
           detail={loadError ?? undefined}
-          retry={{ label: "返回", onPress: goBack }}
+          retry={{ label: t.common.back, onPress: goBack }}
         />
       </View>
     );
@@ -451,7 +455,7 @@ export default function ItemDetailScreen() {
         {cover !== null ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="查看大图"
+            accessibilityLabel={t.item.viewCoverA11y}
             onPress={() => setViewerOpen(true)}
             className="mt-2 active:opacity-70"
           >
@@ -508,7 +512,13 @@ export default function ItemDetailScreen() {
         ) : (
           <View className="mt-6">
             <SectionHeader
-              title={summary.length > 0 ? "AI 摘要" : body.length > 0 ? "简介" : "未整理"}
+              title={
+                summary.length > 0
+                  ? t.item.summarySection
+                  : body.length > 0
+                    ? t.item.descriptionSection
+                    : t.item.stateUnorganized
+              }
             />
             {summary.length > 0 ? (
               <Text
@@ -520,7 +530,7 @@ export default function ItemDetailScreen() {
               </Text>
             ) : item.status === "pending_enrich" ? (
               <View className="flex-row items-center">
-                <Text className="text-body text-ink-muted">正在生成摘要</Text>
+                <Text className="text-body text-ink-muted">{t.item.summaryPending}</Text>
                 <PulsingDots />
               </View>
             ) : body.length > 0 ? (
@@ -535,21 +545,21 @@ export default function ItemDetailScreen() {
               </Text>
             ) : aiConfigured === false ? (
               <>
-                <Text className="text-body text-ink-muted">配置 AI 后自动生成摘要</Text>
+                <Text className="text-body text-ink-muted">{t.item.summaryConfigureAi}</Text>
                 <Pressable
                   accessibilityRole="button"
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   onPress={() => router.push("/settings/ai")}
                   className="mt-1 self-start active:opacity-70"
                 >
-                  <Text className="text-label text-accent">去配置</Text>
+                  <Text className="text-label text-accent">{t.item.configureAction}</Text>
                 </Pressable>
               </>
             ) : (
               <>
-                <Text className="text-body text-ink-muted">暂无摘要</Text>
+                <Text className="text-body text-ink-muted">{t.item.summaryEmpty}</Text>
                 <Text className="mt-1 text-meta text-ink-subtle">
-                  {item.status === "failed" ? "整理失败，可以重试" : "还没有生成摘要"}
+                  {item.status === "failed" ? t.item.summaryFailedHint : t.item.summaryNotReady}
                 </Text>
               </>
             )}
@@ -561,7 +571,9 @@ export default function ItemDetailScreen() {
                 onPress={() => setSummaryExpanded((value) => !value)}
                 className="mt-2 self-start active:opacity-70"
               >
-                <Text className="text-label text-accent">{summaryExpanded ? "收起" : "展开"}</Text>
+                <Text className="text-label text-accent">
+                  {summaryExpanded ? t.item.collapse : t.item.expand}
+                </Text>
               </Pressable>
             ) : null}
           </View>
@@ -580,7 +592,7 @@ export default function ItemDetailScreen() {
         {openLabel !== null ? (
           <View className="mt-6">
             {youtubeGone ? (
-              <Text className="mb-2 text-meta text-ink-muted">平台可能已删除或设为私密</Text>
+              <Text className="mb-2 text-meta text-ink-muted">{t.item.youtubeGoneHint}</Text>
             ) : invalid ? (
               <Text className="mb-2 text-meta text-ink-muted">
                 {t.common.invalidOpenHint}
@@ -606,7 +618,7 @@ export default function ItemDetailScreen() {
               </Text>
             ) : null}
             {offline ? (
-              <Text className="mt-2 text-meta text-ink-subtle">离线，联网后可打开</Text>
+              <Text className="mt-2 text-meta text-ink-subtle">{t.item.offlineOpenHint}</Text>
             ) : null}
           </View>
         ) : null}
@@ -631,7 +643,7 @@ export default function ItemDetailScreen() {
           {item.status === "failed" ? (
             <ActionRow
               icon="refresh"
-              label={retrying ? "重试中" : "重试整理"}
+              label={retrying ? t.item.retrying : t.item.retryEnrich}
               disabled={retrying || offline}
               bordered
               onPress={() => void onRetry()}
@@ -640,16 +652,21 @@ export default function ItemDetailScreen() {
           {canCopyLink ? (
             <ActionRow
               icon="copy-outline"
-              label="复制链接"
+              label={t.item.copyLink}
               bordered
               onPress={() => void onCopyLink()}
             />
           ) : null}
-          <ActionRow icon="trash-outline" label="删除" danger onPress={() => void onDelete()} />
+          <ActionRow
+            icon="trash-outline"
+            label={t.item.deleteAction}
+            danger
+            onPress={() => void onDelete()}
+          />
         </View>
-        <Text className="mt-2 text-meta text-ink-subtle">删除后 5 秒内可以撤销。</Text>
+        <Text className="mt-2 text-meta text-ink-subtle">{t.item.deleteUndoHint}</Text>
         {item.status === "failed" && offline ? (
-          <Text className="mt-1 text-meta text-ink-subtle">离线，联网后可重试整理</Text>
+          <Text className="mt-1 text-meta text-ink-subtle">{t.item.offlineRetryHint}</Text>
         ) : null}
       </ScrollView>
 
@@ -662,7 +679,7 @@ export default function ItemDetailScreen() {
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="关闭图片"
+          accessibilityLabel={t.item.closeCoverA11y}
           onPress={() => setViewerOpen(false)}
           className="flex-1 items-center justify-center bg-overlay"
         >
@@ -698,16 +715,16 @@ function MetaDot() {
  * added later gets the generic fallback instead of losing the row.
  */
 const ORIGINAL_LABELS: Readonly<Record<string, string>> = {
-  bilibili: "去 B站 观看",
-  youtube: "去 YouTube 观看",
-  web: "打开网页",
+  bilibili: t.item.openOnBilibili,
+  youtube: t.item.openOnYoutube,
+  web: t.item.openWeb,
 };
 
 function originalLabel(platform: Item["platform"]): string | null {
   if (isLocalOnlyPlatform(platform)) {
     return null;
   }
-  return ORIGINAL_LABELS[platform] ?? "打开原文";
+  return ORIGINAL_LABELS[platform] ?? t.item.openOriginal;
 }
 
 function NotesBlock({
@@ -725,21 +742,21 @@ function NotesBlock({
 }) {
   return (
     <View className="mt-6">
-      <SectionHeader title="备注" />
+      <SectionHeader title={t.item.notesSection} />
       <TextField
         variant="multiline"
         value={notes}
         onChangeText={onChangeNotes}
         onBlur={onBlurNotes}
-        placeholder="补一句这是什么"
-        accessibilityLabel="备注"
+        placeholder={t.item.notesPlaceholder}
+        accessibilityLabel={t.item.notesSection}
         minHeight={96}
       />
       <View className="mt-1 h-5 justify-center">
         {saveStatus === "saving" ? (
-          <Text className="text-meta text-ink-subtle">保存中</Text>
+          <Text className="text-meta text-ink-subtle">{t.common.saving}</Text>
         ) : saveStatus === "saved" ? (
-          <Text className="text-meta text-ink-subtle">已保存</Text>
+          <Text className="text-meta text-ink-subtle">{t.item.notesSaved}</Text>
         ) : saveStatus === "error" ? (
           <Pressable
             accessibilityRole="button"
@@ -747,7 +764,7 @@ function NotesBlock({
             onPress={onRetrySave}
             className="self-start active:opacity-70"
           >
-            <Text className="text-meta text-danger">未保存 · 重试</Text>
+            <Text className="text-meta text-danger">{t.item.notesUnsavedRetry}</Text>
           </Pressable>
         ) : null}
       </View>

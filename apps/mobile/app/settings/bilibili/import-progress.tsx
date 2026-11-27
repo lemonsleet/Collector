@@ -105,7 +105,7 @@ export default function BilibiliImportProgressScreen() {
     return (
       <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
         <View className="h-14 flex-row items-center px-2">
-          <IconButton icon="chevron-back" label="返回" onPress={goBack} />
+          <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
           <Text className="text-heading text-ink">{t.bilibili.progress.title}</Text>
         </View>
         <View className="flex-1 items-center justify-center px-8">
@@ -133,7 +133,7 @@ export default function BilibiliImportProgressScreen() {
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
       <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label="离开" onPress={goBack} />
+        <IconButton icon="chevron-back" label={t.bilibili.progress.leave} onPress={goBack} />
         <Text className="text-heading text-ink">
           {done
             ? t.bilibili.progress.doneTitle

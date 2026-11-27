@@ -410,33 +410,33 @@ export default function FeedScreen() {
   const headerLines: string[] = [];
   if (searchActive) {
     if (showRecent) {
-      headerLines.push("最近 20 条");
+      headerLines.push(t.feed.searchRecent(RECENT_LIMIT));
     } else {
       if (typedRoute?.mode === "like" && !showGuidance) {
-        headerLines.push("短词只搜标题、摘要和备注");
+        headerLines.push(t.feed.shortQueryHint);
       }
       if (pendingCount > 0 && results.length > 0) {
-        headerLines.push("还有 " + pendingCount + " 条未整理");
+        headerLines.push(t.feed.pendingLeft(pendingCount));
       }
     }
   }
 
   const guidanceTitle =
     typedRoute?.mode === "like"
-      ? "短词只搜标题、摘要和备注"
-      : "没有找到" + quoteQuery(typedRoute?.text ?? query);
+      ? t.feed.shortQueryHint
+      : t.feed.noResultsFor(shortQuery(typedRoute?.text ?? query));
   const guidanceDescription =
-    pendingCount > 0 ? "还有 " + pendingCount + " 条还没整理，摘要暂时搜不到" : undefined;
+    pendingCount > 0 ? t.feed.pendingSearchHint(pendingCount) : undefined;
   const guidanceActions: EmptyAction[] = [];
   if (typedRoute !== null && Array.from(typedRoute.text).length > 1) {
     guidanceActions.push({
-      label: "试试更短的词",
+      label: t.feed.tryShorter,
       onPress: shortenQuery,
       variant: "primary",
     });
   }
   guidanceActions.push({
-    label: "看看最近 20 条",
+    label: t.feed.viewRecent(RECENT_LIMIT),
     onPress: clearQuery,
     variant: guidanceActions.length === 0 ? "primary" : "text",
   });
@@ -471,10 +471,10 @@ export default function FeedScreen() {
   const feedBody: ReactNode = showError ? (
     <ErrorState
       variant="full"
-      title="数据打不开"
-      reason="本地数据库没有响应"
+      title={t.errors.dbTitle}
+      reason={t.errors.dbReason}
       detail={error ?? undefined}
-      retry={{ label: "重试", onPress: () => void load() }}
+      retry={{ label: t.common.retry, onPress: () => void load() }}
     />
   ) : showEmpty ? (
     showFilterEmpty ? (
@@ -493,19 +493,18 @@ export default function FeedScreen() {
     ) : (
       <EmptyState
         variant="feed"
-        title="还没有收藏"
-        description="在 B站 / YouTube 点分享，选 Collector"
+        title={t.feed.emptyTitle}
+        description={t.feed.emptyDescription}
         actions={[
           {
-            label: "粘贴链接",
+            label: t.fab.label,
             onPress: () => router.push("/save"),
             variant: "primary",
           },
         ]}
         collapsible={{
-          label: "分享面板里没有？",
-          content:
-            "在 B站 / YouTube / Chrome 里点分享，找到 Collector。\n系统分享面板可以左右滑动换页。\n也可以点右下角 + 直接粘贴链接。",
+          label: t.feed.shareHelpLabel,
+          content: t.feed.shareHelpBody,
         }}
       />
     )
@@ -513,7 +512,7 @@ export default function FeedScreen() {
     <View
       style={{ paddingHorizontal: layout.pagePadding, paddingTop: 12, gap: 12 }}
       accessibilityState={{ busy: true }}
-      accessibilityLabel="正在加载"
+      accessibilityLabel={t.feed.loadingA11y}
     >
       <SkeletonCard variant="card" />
       <SkeletonCard variant="card" />
@@ -610,9 +609,9 @@ export default function FeedScreen() {
       recentItems.length === 0 ? (
         <EmptyState
           variant="search"
-          title="还没有收藏"
-          description="在 B站 / YouTube 点分享，选 Collector"
-          actions={[{ label: "粘贴链接", onPress: () => router.push("/save"), variant: "primary" }]}
+          title={t.feed.emptyTitle}
+          description={t.feed.emptyDescription}
+          actions={[{ label: t.fab.label, onPress: () => router.push("/save"), variant: "primary" }]}
         />
       ) : (
         <FlatList
@@ -648,7 +647,7 @@ export default function FeedScreen() {
       <View
         style={{ paddingHorizontal: layout.pagePadding, paddingTop: 12, gap: 12 }}
         accessibilityState={{ busy: true }}
-        accessibilityLabel="正在搜索"
+        accessibilityLabel={t.feed.searching}
       >
         <SkeletonCard variant="card" />
         <SkeletonCard variant="card" />
@@ -719,11 +718,11 @@ export default function FeedScreen() {
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="取消搜索"
+              accessibilityLabel={t.feed.cancelSearchA11y}
               onPress={exitSearch}
               className="ml-2 min-h-11 justify-center px-1 active:opacity-70"
             >
-              <Text className="text-label text-accent">取消</Text>
+              <Text className="text-label text-accent">{t.common.cancel}</Text>
             </Pressable>
           </>
         ) : (
@@ -745,7 +744,7 @@ export default function FeedScreen() {
             ) : null}
             <IconButton
               icon="settings-outline"
-              label="设置"
+              label={t.feed.settingsA11y}
               size={22}
               onPress={() => router.push("/settings")}
             />
@@ -758,8 +757,8 @@ export default function FeedScreen() {
           variant="offline"
           text={
             counts.pending > 0
-              ? "离线 · " + counts.pending + " 条待整理"
-              : "离线 · 收藏和浏览都正常"
+              ? t.feed.offlinePending(counts.pending)
+              : t.feed.offlineBrowsable
           }
         />
       ) : null}
@@ -767,10 +766,10 @@ export default function FeedScreen() {
       {counts.pending > 0 ? (
         <OfflineBanner
           variant="jobs"
-          text={counts.pending + " 条整理中"}
+          text={t.feed.jobsRunning(counts.pending)}
           expanded={jobsExpanded}
           onToggleExpand={() => setJobsExpanded((value) => !value)}
-          jobLines={["待处理 " + counts.pending + " 条", "失败 " + counts.failed + " 条"]}
+          jobLines={[t.feed.jobsPending(counts.pending), t.feed.jobsFailed(counts.failed)]}
         />
       ) : null}
 
@@ -841,10 +840,10 @@ export default function FeedScreen() {
               <View style={{ paddingHorizontal: layout.pagePadding, paddingTop: 8 }}>
                 <ErrorState
                   variant="inline"
-                  title="搜索暂时不可用"
-                  reason="本地数据没有响应"
+                  title={t.feed.searchErrorTitle}
+                  reason={t.feed.searchErrorReason}
                   retry={{
-                    label: "重试",
+                    label: t.common.retry,
                     onPress: () => setRetryToken((value) => value + 1),
                   }}
                 />
@@ -958,7 +957,7 @@ function FeedFooter({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="加载失败，重试"
+        accessibilityLabel={t.feed.loadFailedRetry}
         onPress={onRetry}
         className="min-h-11 items-center justify-center active:opacity-70"
       >
@@ -972,7 +971,7 @@ function FeedFooter({
         style={{ height: 44 }}
         className="flex-row items-center justify-center"
         accessibilityState={{ busy: true }}
-        accessibilityLabel="正在加载更多"
+        accessibilityLabel={t.feed.loadingMore}
       >
         <ActivityIndicator size="small" color={colors.accent} />
       </View>
@@ -990,9 +989,11 @@ function FeedFooter({
   return <View style={{ height: 44 }} />;
 }
 
-/** Keep the empty-state title short (PRD §7.7.1: title <= 14 characters). */
-function quoteQuery(text: string): string {
+/**
+ * Keep the empty-state title short (PRD §7.7.1: title <= 14 characters). The
+ * surrounding quotes are locale-specific, so they live in t.feed.noResultsFor.
+ */
+function shortQuery(text: string): string {
   const chars = Array.from(text);
-  const shown = chars.length <= 7 ? text : chars.slice(0, 7).join("") + "…";
-  return "「" + shown + "」";
+  return chars.length <= 7 ? text : chars.slice(0, 7).join("") + "…";
 }

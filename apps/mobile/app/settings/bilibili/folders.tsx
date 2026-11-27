@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { appHttpClient } from "../../../src/data/http";
 import { readBilibiliSyncCursor, type BilibiliSyncCursor } from "../../../src/data/syncState";
+import { t } from "../../../src/i18n/copy";
 import { readBilibiliAccount } from "../../../src/platform/secureStore";
 import { useBilibiliImportStore } from "../../../src/state/bilibiliImportStore";
 import { useBilibiliStore } from "../../../src/state/bilibiliStore";
@@ -51,7 +52,7 @@ export default function BilibiliFolderPickerScreen() {
       const account = await readBilibiliAccount();
       if (account === null || account.authState === "expired") {
         setErrorKind("unauthorized");
-        setErrorText("登录已过期，请重新扫码");
+        setErrorText(t.bilibili.folders.errorUnauthorized);
         return;
       }
       const list = await listFavoriteFolders(appHttpClient, account.credentials);
@@ -71,26 +72,26 @@ export default function BilibiliFolderPickerScreen() {
         switch (cause.kind) {
           case "unauthorized":
             setErrorKind("unauthorized");
-            setErrorText("登录已过期，请重新扫码");
+            setErrorText(t.bilibili.folders.errorUnauthorized);
             void markExpired().catch(() => undefined);
             break;
           case "rate_limited":
             setErrorKind("rate_limited");
-            setErrorText("平台限流中，请稍后再试");
+            setErrorText(t.bilibili.folders.errorRateLimited);
             break;
           case "network":
             setErrorKind("network");
-            setErrorText("网络异常，请检查网络后重试");
+            setErrorText(t.bilibili.folders.errorNetwork);
             break;
           default:
             setErrorKind("other");
-            setErrorText("读取收藏夹失败 · " + cause.message);
+            setErrorText(t.bilibili.folders.errorOther(cause.message));
             break;
         }
         return;
       }
       setErrorKind("other");
-      setErrorText("读取登录状态失败");
+      setErrorText(t.bilibili.account.readFailed);
     } finally {
       setLoading(false);
     }
@@ -167,8 +168,8 @@ export default function BilibiliFolderPickerScreen() {
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
       <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label="返回" onPress={goBack} />
-        <Text className="text-heading text-ink">选择收藏夹</Text>
+        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
+        <Text className="text-heading text-ink">{t.bilibili.folders.title}</Text>
       </View>
 
       <ScrollView
@@ -181,71 +182,80 @@ export default function BilibiliFolderPickerScreen() {
         {activeRun || pausedRun ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="查看导入进度"
+            accessibilityLabel={t.bilibili.folders.viewProgressA11y}
             onPress={() => router.push("/settings/bilibili/import-progress")}
             className="mb-4 flex-row items-center rounded-xl border border-line bg-surface px-4 py-3 active:bg-sunken"
           >
             <View className="flex-1">
               <Text className="text-label text-ink">
-                {activeRun ? "导入进行中" : "上次导入已暂停"}
+                {activeRun ? t.bilibili.folders.runActive : t.bilibili.folders.runPaused}
               </Text>
               <Text className="mt-0.5 text-meta text-ink-subtle">
                 {run !== null
-                  ? "已导入 " + (run.processed + run.walkedBefore) + " / 共 " + run.totalItems
+                  ? t.bilibili.folders.runProgress(run.processed + run.walkedBefore, run.totalItems)
                   : ""}
               </Text>
             </View>
-            <Text className="text-label text-accent">{activeRun ? "查看进度" : "继续"}</Text>
+            <Text className="text-label text-accent">
+              {activeRun ? t.bilibili.folders.viewProgress : t.bilibili.folders.resume}
+            </Text>
           </Pressable>
         ) : null}
 
         {offline ? (
-          <Text className="mb-3 text-meta text-ink-subtle">离线，联网后才能导入。</Text>
+          <Text className="mb-3 text-meta text-ink-subtle">{t.bilibili.folders.offline}</Text>
         ) : null}
 
         {loading ? (
           <View className="items-center py-16">
             <ActivityIndicator />
-            <Text className="mt-3 text-meta text-ink-subtle">正在读取收藏夹…</Text>
+            <Text className="mt-3 text-meta text-ink-subtle">{t.bilibili.linkImport.reading}</Text>
           </View>
         ) : errorKind !== null ? (
           <View className="rounded-xl border border-line bg-surface p-4">
-            <Text className="text-label text-ink">{errorText ?? "读取失败"}</Text>
+            <Text className="text-label text-ink">
+              {errorText ?? t.bilibili.folders.errorGeneric}
+            </Text>
             {errorKind === "unauthorized" ? (
               <View className="mt-3">
                 <Button
-                  label="重新扫码登录"
+                  label={t.bilibili.folders.relogin}
                   block
                   onPress={() => router.push("/settings/bilibili/login")}
                 />
               </View>
             ) : (
               <View className="mt-3">
-                <Button label="重试" variant="secondary" block onPress={() => void load()} />
+                <Button
+                  label={t.common.retry}
+                  variant="secondary"
+                  block
+                  onPress={() => void load()}
+                />
               </View>
             )}
           </View>
         ) : folders !== null && folders.length === 0 ? (
           <View className="items-center rounded-xl border border-line bg-surface px-4 py-10">
-            <Text className="text-label text-ink">这个账号还没有收藏夹</Text>
-            <Text className="mt-1 text-meta text-ink-subtle">
-              在 B站 里收藏一些视频后，再回来导入。
-            </Text>
+            <Text className="text-label text-ink">{t.bilibili.folders.emptyTitle}</Text>
+            <Text className="mt-1 text-meta text-ink-subtle">{t.bilibili.folders.emptyBody}</Text>
           </View>
         ) : (
           <>
             <SectionHeader
-              title={"收藏夹（" + selectedFolders.length + " / " + (folders?.length ?? 0) + "）"}
+              title={t.bilibili.folders.headerTitle(selectedFolders.length, folders?.length ?? 0)}
               className="mt-2"
               right={
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={allSelected ? "取消全选" : "全选"}
+                  accessibilityLabel={
+                    allSelected ? t.bilibili.folders.clearAllA11y : t.bilibili.folders.selectAllA11y
+                  }
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   onPress={toggleAll}
                 >
                   <Text className="text-label text-accent">
-                    {allSelected ? "取消全选" : "全选"}
+                    {allSelected ? t.bilibili.folders.clearAll : t.bilibili.folders.selectAll}
                   </Text>
                 </Pressable>
               }
@@ -260,16 +270,16 @@ export default function BilibiliFolderPickerScreen() {
                   cursor.page > 0;
                 const done = cursor !== null && cursor.status === "done";
                 const detail = resumable
-                  ? "上次到第 " + cursor.page + " 页 · 继续"
+                  ? t.bilibili.folders.detailResume(cursor.page)
                   : done
-                    ? "上次已导完 · 可重新导入"
-                    : folder.mediaCount + " 条";
+                    ? t.bilibili.folders.detailDone
+                    : t.bilibili.folders.detailCount(folder.mediaCount);
                 return (
                   <Pressable
                     key={folder.mediaId}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked }}
-                    accessibilityLabel={folder.title + "，" + folder.mediaCount + " 条"}
+                    accessibilityLabel={t.bilibili.folders.rowA11y(folder.title, folder.mediaCount)}
                     onPress={() => toggle(folder.mediaId)}
                     className={
                       "min-h-14 flex-row items-center bg-surface px-4 active:bg-sunken " +
@@ -295,9 +305,7 @@ export default function BilibiliFolderPickerScreen() {
                 );
               })}
             </View>
-            <Text className="mt-2 text-meta text-ink-subtle">
-              导入会直接进入「B站」平台分类，并排队生成 AI 摘要。
-            </Text>
+            <Text className="mt-2 text-meta text-ink-subtle">{t.bilibili.folders.footNote}</Text>
           </>
         )}
       </ScrollView>
@@ -308,7 +316,9 @@ export default function BilibiliFolderPickerScreen() {
       >
         <Button
           label={
-            selectedFolders.length === 0 ? "选择收藏夹" : "开始导入（" + selectedCount + " 条）"
+            selectedFolders.length === 0
+              ? t.bilibili.folders.startEmpty
+              : t.bilibili.folders.start(selectedCount)
           }
           block
           disabled={

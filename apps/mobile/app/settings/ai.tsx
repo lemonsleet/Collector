@@ -12,6 +12,7 @@ import {
   type TestFailureView,
 } from "../../src/data/ai";
 import { enqueuePendingSummaries } from "../../src/data/ingest";
+import { t } from "../../src/i18n/copy";
 import { readModelName, writeApiKey, writeModelName } from "../../src/platform/secureStore";
 import { useAiConfigStore } from "../../src/state/aiStore";
 import { useIsOffline } from "../../src/state/network";
@@ -33,7 +34,7 @@ import { useColors } from "../../src/ui/useColors";
  *
  * The key is only ever written to expo-secure-store; it is never rendered back,
  * never placed in an error message and never logged. The four failure classes
- * get their own sentence — "操作失败" is explicitly banned by §7.7.1.
+ * get their own sentence — "Operation failed" is explicitly banned by §7.7.1.
  *
  * LOCAL TEST ENTRY (development only, not a product feature):
  *   collector://settings/ai?key=sk-xxx
@@ -114,10 +115,10 @@ export default function AiSettingsScreen() {
       if (written) {
         enqueuePendingSummaries();
         success();
-        show({ kind: "saved", text: "Key 已保存" });
+        show({ kind: "saved", text: t.ai.keySaved });
       } else {
         error();
-        show({ kind: "failed", text: "没存住 Key" });
+        show({ kind: "failed", text: t.ai.keySaveFailed });
       }
     })();
     return () => {
@@ -202,8 +203,8 @@ export default function AiSettingsScreen() {
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
       <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label="返回" onPress={goBack} />
-        <Text className="text-heading text-ink">AI 配置</Text>
+        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
+        <Text className="text-heading text-ink">{t.ai.title}</Text>
       </View>
 
       <ScrollView
@@ -215,17 +216,17 @@ export default function AiSettingsScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <SectionHeader title="服务商" className="mt-2" />
+        <SectionHeader title={t.ai.providerSection} className="mt-2" />
         <View className="overflow-hidden rounded-xl border border-line">
-          <SettingsRow variant="value" label="服务商" value="DeepSeek" bordered />
+          <SettingsRow variant="value" label={t.ai.providerRow} value="DeepSeek" bordered />
           <SettingsRow
             variant="value"
-            label="Key"
-            value={alreadyConfigured ? "已配置" : "未配置"}
+            label={t.ai.keyRow}
+            value={alreadyConfigured ? t.ai.keyConfigured : t.ai.keyUnconfigured}
           />
         </View>
 
-        <SectionHeader title="API Key" className="mt-6" />
+        <SectionHeader title={t.ai.keySection} className="mt-6" />
         <KeyInput
           value={keyDraft}
           onChangeText={(text) => {
@@ -236,13 +237,11 @@ export default function AiSettingsScreen() {
           state={testFailure === "unauthorized" ? "error" : "default"}
           alreadyConfigured={alreadyConfigured}
         />
-        <Text className="mt-3 text-meta text-ink-muted">
-          摘要会把条目的标题与简介发送到该服务商。
-        </Text>
+        <Text className="mt-3 text-meta text-ink-muted">{t.ai.keyHint}</Text>
 
         <View className="mt-4">
           <Button
-            label={testing ? "测试中" : "测试连接"}
+            label={testing ? t.ai.testing : t.ai.testConnection}
             variant="secondary"
             block
             loading={testing}
@@ -251,7 +250,7 @@ export default function AiSettingsScreen() {
           />
         </View>
         {offline ? (
-          <Text className="mt-2 text-meta text-ink-subtle">离线，联网后可测试。</Text>
+          <Text className="mt-2 text-meta text-ink-subtle">{t.ai.offlineTestHint}</Text>
         ) : null}
 
         <TestResultLine
@@ -263,15 +262,15 @@ export default function AiSettingsScreen() {
         {saveFailed ? (
           <View className="mt-2 flex-row items-center rounded-md bg-danger-soft p-3">
             <Ionicons name="alert-circle" size={16} color={colors.danger} />
-            <Text className="ml-2 flex-1 text-meta text-danger">保存失败 · 重试</Text>
+            <Text className="ml-2 flex-1 text-meta text-danger">{t.ai.saveFailed}</Text>
           </View>
         ) : null}
 
         <View className="mt-6 overflow-hidden rounded-xl border border-line">
           <SettingsRow
             variant="action"
-            label="高级"
-            description={advancedOpen ? undefined : "模型名"}
+            label={t.ai.advanced}
+            description={advancedOpen ? undefined : t.ai.modelRow}
             onPress={() => setAdvancedOpen((value) => !value)}
           />
           {advancedOpen ? (
@@ -281,8 +280,8 @@ export default function AiSettingsScreen() {
                 onChangeText={setModelDraft}
                 variant="single"
                 placeholder="deepseek-chat"
-                helperText="留空用默认模型"
-                accessibilityLabel="模型名"
+                helperText={t.ai.modelHelper}
+                accessibilityLabel={t.ai.modelRow}
               />
             </View>
           ) : null}
@@ -294,7 +293,7 @@ export default function AiSettingsScreen() {
         className="bg-canvas pt-2"
       >
         <Button
-          label="保存"
+          label={t.common.save}
           block
           loading={saving}
           disabled={keyMissing}
@@ -320,7 +319,7 @@ function TestResultLine({
   if (passed) {
     return (
       <Text className="mt-2 text-meta text-success" accessibilityLiveRegion="polite">
-        连接正常
+        {t.ai.testPassed}
       </Text>
     );
   }
@@ -341,7 +340,7 @@ function TestResultLine({
           accessibilityRole="button"
           onPress={onRetry}
         >
-          重试
+          {t.common.retry}
         </Text>
       ) : null}
     </View>
@@ -349,16 +348,16 @@ function TestResultLine({
 }
 
 /**
- * Copy from PRD §6.4 P7. No "操作失败": each class names what is wrong and, when
+ * Copy from PRD §6.4 P7. No "Operation failed": each class names what is wrong and, when
  * the user can act, what to do.
  */
 const TEST_FAILURE_COPY: Record<
   TestFailureView,
   { readonly title: string; readonly retry: boolean }
 > = {
-  unauthorized: { title: "Key 无效 · 检查是否复制完整", retry: true },
-  payment_required: { title: "余额不足 · 该服务商账户需要充值", retry: false },
-  rate_limited: { title: "请求过于频繁 · 等一会儿再试", retry: true },
-  timeout: { title: "连接超时 · 检查网络", retry: true },
-  network: { title: "连不上 · 检查网络或 Base URL", retry: true },
+  unauthorized: { title: t.ai.error401, retry: true },
+  payment_required: { title: t.ai.error402, retry: false },
+  rate_limited: { title: t.ai.error429, retry: true },
+  timeout: { title: t.ai.errorTimeout, retry: true },
+  network: { title: t.ai.errorNetwork, retry: true },
 };

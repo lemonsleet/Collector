@@ -99,7 +99,7 @@ export default function BilibiliAccountScreen() {
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
       <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label="返回" onPress={goBack} />
+        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
         <Text className="text-heading text-ink">{t.bilibili.title}</Text>
       </View>
 

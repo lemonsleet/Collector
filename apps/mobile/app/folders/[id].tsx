@@ -198,7 +198,7 @@ export default function FolderDetailScreen() {
           title={error === null ? t.folders.notFoundTitle : t.folders.loadFailed}
           reason={error === null ? t.folders.notFoundBody : t.folders.loadFailedBody}
           detail={error ?? undefined}
-          retry={{ label: "返回", onPress: goBack }}
+          retry={{ label: t.common.back, onPress: goBack }}
         />
       </View>
     );
@@ -291,7 +291,7 @@ function FolderFooter({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="加载失败，重试"
+        accessibilityLabel={t.feed.loadFailedRetry}
         onPress={onRetry}
         className="min-h-11 items-center justify-center active:opacity-70"
       >
@@ -305,7 +305,7 @@ function FolderFooter({
         style={{ height: 44 }}
         className="flex-row items-center justify-center"
         accessibilityState={{ busy: true }}
-        accessibilityLabel="正在加载更多"
+        accessibilityLabel={t.feed.loadingMore}
       >
         <ActivityIndicator size="small" color={colors.accent} />
       </View>

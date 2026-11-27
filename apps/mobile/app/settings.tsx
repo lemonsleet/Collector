@@ -117,12 +117,12 @@ export default function SettingsScreen() {
 
   const aiValue =
     failure !== null
-      ? "读取失败"
+      ? t.settings.aiValueReadFailed
       : configured === null
-        ? "读取中…"
+        ? t.settings.aiValueReading
         : configured
-          ? "已配置"
-          : "未配置";
+          ? t.settings.aiValueConfigured
+          : t.settings.aiValueUnconfigured;
 
   const onToggleSend = async (next: boolean): Promise<void> => {
     if (togglePending) {
@@ -141,8 +141,8 @@ export default function SettingsScreen() {
       error();
       show({
         kind: "failed",
-        text: "没保存成功",
-        actionLabel: "重试",
+        text: t.settings.sendToggleSaveFailed,
+        actionLabel: t.common.retry,
         onAction: () => void onToggleSend(next),
       });
     } finally {
@@ -283,8 +283,8 @@ export default function SettingsScreen() {
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
       <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label="返回" onPress={goBack} />
-        <Text className="text-heading text-ink">设置</Text>
+        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
+        <Text className="text-heading text-ink">{t.settings.title}</Text>
       </View>
 
       <ScrollView
@@ -294,7 +294,7 @@ export default function SettingsScreen() {
           paddingBottom: 32 + insets.bottom,
         }}
       >
-        <SectionHeader title="账号" className="mt-2" />
+        <SectionHeader title={t.settings.accountSection} className="mt-2" />
         <View className="overflow-hidden rounded-xl border border-line">
           <SettingsRow
             variant="nav"
@@ -305,24 +305,24 @@ export default function SettingsScreen() {
           />
         </View>
 
-        <SectionHeader title="AI" className="mt-6" />
+        <SectionHeader title={t.settings.aiSection} className="mt-6" />
         <View className="overflow-hidden rounded-xl border border-line">
           <SettingsRow
             variant="nav"
-            label="AI 服务商"
+            label={t.settings.aiProviderRow}
             value={aiValue}
             bordered
             onPress={() => router.push("/settings/ai")}
           />
           <SettingsRow
             variant="toggle"
-            label="发送内容到 AI 服务商"
-            description="标题与简介会发送到该服务商，用来生成摘要"
+            label={t.settings.sendToProvider}
+            description={t.settings.sendToProviderDescription}
             toggle={{ value: sendToProvider, onChange: (next) => void onToggleSend(next) }}
             disabled={togglePending}
           />
         </View>
-        <Text className="mt-2 text-meta text-ink-subtle">关闭后只保存，不生成摘要。</Text>
+        <Text className="mt-2 text-meta text-ink-subtle">{t.settings.sendToProviderHint}</Text>
         {failure !== null ? (
           // Evidence that the reusables Button lands on the existing tokens: the
           // link variant contributes no box, textClassName keeps meta/danger, so
@@ -357,7 +357,7 @@ export default function SettingsScreen() {
         <Text className="mt-2 text-meta text-ink-subtle">{t.settings.hapticsDescription}</Text>
         <Text className="mt-1 text-meta text-ink-subtle">{t.settings.themeDescription}</Text>
 
-        <SectionHeader title="数据" className="mt-6" />
+        <SectionHeader title={t.settings.dataSection} className="mt-6" />
         <View className="overflow-hidden rounded-xl border border-line">
           <SettingsRow
             variant="nav"
@@ -418,31 +418,31 @@ export default function SettingsScreen() {
         <Text className="mt-2 text-meta text-ink-subtle">{t.settings.localOnly}</Text>
         <Text className="mt-1 text-meta text-ink-subtle">{t.settings.imagesExcluded}</Text>
 
-        <SectionHeader title="关于" className="mt-6" />
+        <SectionHeader title={t.settings.aboutSection} className="mt-6" />
         <View className="overflow-hidden rounded-xl border border-line">
           <ExpandableRow
-            label="隐私说明"
+            label={t.settings.privacyTitle}
             open={privacyOpen}
             bordered
             onToggle={() => setPrivacyOpen((value) => !value)}
             body={[
-              "收藏、摘要和备注只保存在这台手机上，不上传服务器。",
-              "配置 AI 后，新收藏的标题与简介会发送给你的 AI 服务商来生成摘要；随时可以在上面关掉。",
-              "Key 只保存在这台手机的安全存储里，不会写进备份，也不会显示在任何页面。",
+              t.settings.privacyBodyLocal,
+              t.settings.privacyBodyAi,
+              t.settings.privacyBodyKey,
             ].join("\n")}
           />
           <ExpandableRow
-            label="分享面板里没有 Collector？"
+            label={t.settings.shareTitle}
             open={shareOpen}
             bordered
             onToggle={() => setShareOpen((value) => !value)}
             body={[
-              "在 B站 / YouTube / Chrome 里点分享，找到 Collector。",
-              "系统分享面板可以左右滑动换页。",
-              "也可以回到首页点右下角 + 直接粘贴链接。",
+              t.settings.shareBodyOpen,
+              t.settings.shareBodySwipe,
+              t.settings.shareBodyPaste,
             ].join("\n")}
           />
-          <SettingsRow variant="value" label="版本号" value={version} />
+          <SettingsRow variant="value" label={t.settings.versionRow} value={version} />
         </View>
       </ScrollView>
     </View>
@@ -477,8 +477,9 @@ function ThemeRows({
   return (
     <View>
       {/* A group label, not a row: the three options below are one choice, so
-          they read as a nested list under 主题 rather than three peers of
-          触感反馈. It also gives the radio group the name a screen reader needs. */}
+          they read as a nested list under Theme rather than three peers of
+          Haptic feedback. It also gives the radio group the name a screen reader
+          needs. */}
       <View className="flex-row items-center bg-surface px-4 pb-1 pt-3">
         <Text className="text-meta text-ink-subtle">{t.settings.theme}</Text>
       </View>

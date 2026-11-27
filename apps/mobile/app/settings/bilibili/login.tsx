@@ -95,12 +95,12 @@ export default function BilibiliLoginScreen() {
         }
         if (!profile.isLogin) {
           setPhase("error");
-          setErrorText("登录没有生效，请重新扫码");
+          setErrorText(t.bilibili.login.errorNotEffective);
           return;
         }
         await saveAccount(credentials, profile);
         success();
-        show({ kind: "saved", text: "已连接 B站" });
+        show({ kind: "saved", text: t.bilibili.login.connected });
         finishNavigation();
       } catch (cause) {
         if (!mountedRef.current || token !== tokenRef.current) {
@@ -108,7 +108,7 @@ export default function BilibiliLoginScreen() {
         }
         if (isBilibiliUnauthorized(cause)) {
           setPhase("error");
-          setErrorText("登录已失效，请重新扫码");
+          setErrorText(t.bilibili.login.errorExpired);
           return;
         }
         // The scan itself succeeded; only the nav verification failed. Keep the
@@ -121,12 +121,12 @@ export default function BilibiliLoginScreen() {
             name: null,
           });
           success();
-          show({ kind: "saved", text: "已登录，昵称稍后同步" });
+          show({ kind: "saved", text: t.bilibili.login.loggedIn });
           finishNavigation();
         } catch {
           error();
           setPhase("error");
-          setErrorText("保存登录状态失败，请重试");
+          setErrorText(t.bilibili.login.errorSave);
         }
       }
     },
@@ -164,7 +164,7 @@ export default function BilibiliLoginScreen() {
         }
         if (cause instanceof BilibiliError && cause.kind === "rate_limited") {
           setPhase("error");
-          setErrorText("平台限流中，请稍后再试");
+          setErrorText(t.bilibili.login.errorRateLimited);
           return;
         }
         if (isBilibiliUnauthorized(cause)) {
@@ -173,7 +173,7 @@ export default function BilibiliLoginScreen() {
           return;
         }
         setPhase("error");
-        setErrorText("网络异常，请刷新二维码后重试");
+        setErrorText(t.bilibili.login.errorNetwork);
       }
     },
     [finishLogin],
@@ -218,8 +218,8 @@ export default function BilibiliLoginScreen() {
       setPhase("error");
       setErrorText(
         cause instanceof BilibiliError && cause.kind === "rate_limited"
-          ? "平台限流中，请稍后再试"
-          : "获取二维码失败，请检查网络",
+          ? t.bilibili.login.errorRateLimited
+          : t.bilibili.login.errorQrFailed,
       );
     }
   }, [clearTimers, pollOnce]);
@@ -248,27 +248,27 @@ export default function BilibiliLoginScreen() {
 
   const statusTitle =
     phase === "waiting"
-      ? "用 B站 App 扫码"
+      ? t.bilibili.login.titleWaiting
       : phase === "scanned"
-        ? "已扫码"
+        ? t.bilibili.login.titleScanned
         : phase === "confirmed"
-          ? "登录成功"
+          ? t.bilibili.login.titleConfirmed
           : phase === "expired"
-            ? "二维码已过期"
+            ? t.bilibili.login.titleExpired
             : phase === "error"
-              ? "登录失败"
-              : "正在获取二维码…";
+              ? t.bilibili.login.titleError
+              : t.bilibili.login.titleLoading;
 
   const statusHint =
     phase === "waiting"
-      ? "B站 App → 我的 → 扫一扫"
+      ? t.bilibili.login.hintWaiting
       : phase === "scanned"
-        ? "请在手机上点「确认登录」"
+        ? t.bilibili.login.hintScanned
         : phase === "confirmed"
-          ? "正在读取账号信息…"
+          ? t.bilibili.login.hintConfirmed
           : phase === "expired"
-            ? "二维码 180 秒有效，刷新可重新获取"
-            : (errorText ?? "请稍后重试");
+            ? t.bilibili.login.hintExpired
+            : (errorText ?? t.bilibili.login.hintError);
 
   const showQr =
     ticket !== null && (phase === "waiting" || phase === "scanned" || phase === "confirmed");
@@ -276,8 +276,8 @@ export default function BilibiliLoginScreen() {
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
       <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label="返回" onPress={goBack} />
-        <Text className="text-heading text-ink">扫码登录</Text>
+        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
+        <Text className="text-heading text-ink">{t.bilibili.login.title}</Text>
       </View>
 
       <ScrollView
@@ -290,13 +290,13 @@ export default function BilibiliLoginScreen() {
       >
         <View className="mt-4 items-center rounded-xl border border-line bg-surface p-4">
           {showQr && ticket !== null ? (
-            <QrCode value={ticket.url} size={240} label="B站登录二维码" />
+            <QrCode value={ticket.url} size={240} label={t.bilibili.login.qrLabel} />
           ) : (
             <View style={{ width: 240, height: 240 }} className="items-center justify-center">
               {phase === "loading" ? (
                 <ActivityIndicator />
               ) : (
-                <Text className="text-meta text-ink-subtle">二维码不可用</Text>
+                <Text className="text-meta text-ink-subtle">{t.bilibili.login.qrUnavailable}</Text>
               )}
             </View>
           )}
@@ -313,18 +313,18 @@ export default function BilibiliLoginScreen() {
 
         {phase === "waiting" || phase === "scanned" ? (
           <Text className="mt-2 text-meta text-ink-subtle" accessibilityLiveRegion="polite">
-            {"二维码 " + formatRemaining(remainingMs) + " 后过期"}
+            {t.bilibili.login.countdown(formatRemaining(remainingMs))}
           </Text>
         ) : null}
 
         {phase === "expired" || phase === "error" ? (
           <View className="mt-4 w-full">
-            <Button label="刷新二维码" block onPress={() => void start()} />
+            <Button label={t.bilibili.login.refresh} block onPress={() => void start()} />
           </View>
         ) : (
           <View className="mt-4 w-full">
             <Button
-              label="重新获取"
+              label={t.bilibili.login.retry}
               variant="secondary"
               block
               disabled={phase === "loading" || phase === "confirmed"}
@@ -337,10 +337,10 @@ export default function BilibiliLoginScreen() {
           {t.bilibili.login.advancedHint}
         </Text>
         <Text className="mt-2 text-center text-meta text-ink-subtle">
-          扫码只用于读取收藏夹，不会修改你的 B站 账号。
+          {t.bilibili.login.readOnlyNote}
         </Text>
         <Text className="mt-1 text-center text-meta text-ink-subtle">
-          登录凭据只保存在这台手机的安全存储里。
+          {t.bilibili.login.credentialNote}
         </Text>
       </ScrollView>
     </View>
