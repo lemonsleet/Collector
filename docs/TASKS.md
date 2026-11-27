@@ -191,6 +191,17 @@
 
 **M1 之外的（不在本轮）**：分类标签、收藏夹、批量编辑、筛选、JSON 导入、回收站、账号同步。
 
+### M1.5 交互底座 + 多语言（主人 2026-11-27 决定）
+
+| # | 任务 | Owner | 状态 |
+|---|---|---|---|
+| I.1 | 交互底座 POC：bottom-sheet 替换粘贴弹层、FAB/Toast 换 Reanimated、reusables 式 Button | DEV | 🔄 doing |
+| I.2 | 全量迁移 16 个组件到新基线（POC 通过后） | DEV | ⏳ |
+| I.3 | 文案集中到 `src/i18n/copy.ts`（现已开始，新文案必须走它） | DEV | 🔄 进行中 |
+| I.4 | 接入 i18next + expo-localization，中英切换（功能完成后） | DEV | ⏳ |
+
+方案见 `docs/I18N-PLAN.md`。
+
 **A 切片带入的已知缺口**（转入 B/C/D 或阶段 7 处理）
 
 | # | 缺口 | 计划 |
