@@ -28,6 +28,24 @@ const zh = {
     viewItem: "查看那条",
     close: "关闭",
   },
+  /**
+   * Platform display names, keyed by registry id (ARCHITECTURE §3.6). A missing
+   * key is not an error: platformLabel() falls back to the name stored in the
+   * registry row, then to the raw id, so a new platform needs no code change here.
+   */
+  platform: {
+    bilibili: "B站",
+    youtube: "YouTube",
+    web: "网页",
+    image: "图片",
+    note: "笔记",
+  },
+  feed: {
+    allPlatforms: "全部",
+    platformEmptyTitle: "这个平台还没有内容",
+    platformEmptyDescription: "换个平台看看，或先收藏一条",
+    platformEmptyAction: "看全部",
+  },
   fab: {
     label: "粘贴链接",
   },
@@ -75,6 +93,19 @@ const en: Copy = {
     retry: "Retry",
     viewItem: "View it",
     close: "Close",
+  },
+  platform: {
+    bilibili: "Bilibili",
+    youtube: "YouTube",
+    web: "Web",
+    image: "Image",
+    note: "Note",
+  },
+  feed: {
+    allPlatforms: "All",
+    platformEmptyTitle: "Nothing from this platform yet",
+    platformEmptyDescription: "Try another platform, or save one first",
+    platformEmptyAction: "Show all",
   },
   fab: {
     label: "Paste a link",

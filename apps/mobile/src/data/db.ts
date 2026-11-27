@@ -1,6 +1,8 @@
+import { BUILTIN_PLATFORMS } from "@collector/core";
 import * as SQLite from "expo-sqlite";
 
 import { LATEST_SCHEMA_VERSION, pendingMigrations } from "./migrations";
+import { platformSeedSql } from "./schema";
 
 /** App-private database file name. */
 export const DATABASE_NAME = "collector.db";
@@ -16,7 +18,21 @@ export async function openDatabase(name: string = DATABASE_NAME): Promise<SQLite
   await db.execAsync("PRAGMA journal_mode = WAL;");
   await db.execAsync("PRAGMA foreign_keys = ON;");
   await migrate(db);
+  await syncBuiltinPlatforms(db);
   return db;
+}
+
+/**
+ * Re-assert the built-in platform rows once per launch (ARCHITECTURE §3.6).
+ *
+ * The v2 migration seeds the registry, but a build that ADDS a built-in platform
+ * must not need a new schema version just to insert one row: this runs the same
+ * INSERT OR IGNORE seed, so new built-ins appear on upgraded installs while
+ * existing rows -- including a platform the user disabled -- are left untouched.
+ * It is data, not schema, so it stays outside the migration cursor.
+ */
+async function syncBuiltinPlatforms(db: SQLite.SQLiteDatabase): Promise<void> {
+  await db.execAsync(platformSeedSql(BUILTIN_PLATFORMS));
 }
 
 /**

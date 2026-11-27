@@ -8,6 +8,7 @@ export { ItemCard } from "./ItemCard";
 export { KeyInput } from "./KeyInput";
 export { OfflineBanner } from "./OfflineBanner";
 export { PlatformChip } from "./PlatformChip";
+export { PlatformFilterChips } from "./PlatformFilterChips";
 export { PulsingDots } from "./PulsingDots";
 export { SearchBar } from "./SearchBar";
 export { SearchInput } from "./SearchInput";

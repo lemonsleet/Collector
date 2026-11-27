@@ -1,4 +1,5 @@
 import {
+  CANONICAL_PLATFORM_FALLBACK,
   ImageParser,
   ParseError,
   canonicalizeUrl,
@@ -6,9 +7,12 @@ import {
   decodeHostname,
   deriveTitleFromShareText,
   extractUrlFromShareText,
+  resolvePlatform,
   type Item,
   type ItemOrigin,
   type ParsedMeta,
+  type ParserRegistry,
+  type PlatformDef,
 } from "@collector/core";
 
 import { copyImageToPrivate } from "./files";
@@ -27,6 +31,7 @@ import {
   updateMeta,
 } from "./itemRepo";
 import { uuidv7 } from "./id";
+import { getPlatformDefs } from "./platformRepo";
 
 /**
  * Collection pipeline (ARCHITECTURE 4): every entry point (share, paste,
@@ -38,7 +43,23 @@ import { uuidv7 } from "./id";
  * card renders as "无法获取 · 重试".
  */
 
-const registry = createParserRegistry(appHttpClient);
+/**
+ * Parser registry rebuilt whenever the platform registry changes: a platform row
+ * added at runtime (with a parser implementation) starts routing immediately
+ * instead of waiting for the next launch. getPlatformDefs() returns a stable array
+ * (BUILTIN_PLATFORMS or the cached table), so identity is a cheap cache key.
+ */
+let registry: ParserRegistry | null = null;
+let registryDefs: readonly PlatformDef[] | null = null;
+
+function parserRegistry(): ParserRegistry {
+  const defs = getPlatformDefs();
+  if (registry === null || registryDefs !== defs) {
+    registry = createParserRegistry(appHttpClient, defs);
+    registryDefs = defs;
+  }
+  return registry;
+}
 
 export type IngestKind = "text" | "image" | "note";
 
@@ -183,12 +204,20 @@ export async function ingest(input: IngestInput): Promise<IngestResult> {
   }
 
   const shareTitle = input.metaTitle?.trim() || deriveTitleFromShareText(text);
-  const contentType = canonical.platform === "bilibili" || canonical.platform === "youtube"
-    ? "video"
-    : "link";
+  // The registry outranks canonicalization only for platforms it claims
+  // specifically: adding a registry row + a URL regex is enough for shares of a
+  // new platform to land under the right id, with no change to core's canonical
+  // rules. The `web` catch-all keeps canonicalizeUrl's answer, which also routes
+  // Bilibili article pages that the video-only registry pattern does not claim.
+  const registryPlatform = resolvePlatform(canonical.canonical, getPlatformDefs());
+  const platform =
+    registryPlatform === null || registryPlatform === CANONICAL_PLATFORM_FALLBACK
+      ? canonical.platform
+      : registryPlatform;
+  const contentType = platform === "bilibili" || platform === "youtube" ? "video" : "link";
 
   const result = await insertNew({
-    platform: canonical.platform,
+    platform,
     sourceItemId: canonical.sourceItemId,
     urlCanonical: canonical.canonical,
     urlRaw: candidate,
@@ -388,7 +417,7 @@ async function fetchMeta(item: Item): Promise<ParsedMeta> {
   }
 
   const url = new URL(item.urlCanonical);
-  const parser = registry.resolve(url);
+  const parser = parserRegistry().resolve(url);
   return parser.fetchMeta(url, context);
 }
 

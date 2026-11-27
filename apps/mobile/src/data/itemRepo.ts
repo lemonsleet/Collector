@@ -214,7 +214,7 @@ interface SearchRow extends ItemRow {
 function mapRow(row: ItemRow): Item {
   return {
     id: row.id,
-    platform: row.platform as Platform,
+    platform: row.platform,
     sourceItemId: row.source_item_id,
     urlCanonical: row.url_canonical,
     urlRaw: row.url_raw,
@@ -411,32 +411,42 @@ export async function getById(id: string): Promise<Item | null> {
 /**
  * Newest first. Cursor is the previous page's last item encoded as
  * savedAt:id (see encodeCursor), so equal timestamps never repeat a row.
+ *
+ * `platform` narrows the list to one registry id (ARCHITECTURE §3.1: a platform
+ * collection is a view, `WHERE platform = ?`, never a folder_items row). It is an
+ * optional third positional argument so existing callers keep working, and the
+ * filter runs in SQL rather than in the UI.
  */
-export async function listRecent(limit = 50, cursor?: string | null): Promise<Item[]> {
+export async function listRecent(
+  limit = 50,
+  cursor?: string | null,
+  platform?: Platform | null,
+): Promise<Item[]> {
   const db = await getDatabase();
   const safeLimit = Math.max(1, Math.min(200, Math.trunc(limit)));
   const decoded = decodeCursor(cursor);
 
-  const rows =
-    decoded === null
-      ? await db.getAllAsync<ItemRow>(
-          "SELECT " +
-            SELECT_COLUMNS +
-            " FROM items WHERE deleted_at IS NULL " +
-            "ORDER BY saved_at DESC, id DESC LIMIT ?;",
-          safeLimit,
-        )
-      : await db.getAllAsync<ItemRow>(
-          "SELECT " +
-            SELECT_COLUMNS +
-            " FROM items WHERE deleted_at IS NULL " +
-            "AND (saved_at < ? OR (saved_at = ? AND id < ?)) " +
-            "ORDER BY saved_at DESC, id DESC LIMIT ?;",
-          decoded.savedAt,
-          decoded.savedAt,
-          decoded.id,
-          safeLimit,
-        );
+  const conditions: string[] = ["deleted_at IS NULL"];
+  const params: Array<string | number> = [];
+
+  if (platform !== null && platform !== undefined && platform.length > 0) {
+    conditions.push("platform = ?");
+    params.push(platform);
+  }
+  if (decoded !== null) {
+    conditions.push("(saved_at < ? OR (saved_at = ? AND id < ?))");
+    params.push(decoded.savedAt, decoded.savedAt, decoded.id);
+  }
+  params.push(safeLimit);
+
+  const rows = await db.getAllAsync<ItemRow>(
+    "SELECT " +
+      SELECT_COLUMNS +
+      " FROM items WHERE " +
+      conditions.join(" AND ") +
+      " ORDER BY saved_at DESC, id DESC LIMIT ?;",
+    ...params,
+  );
 
   return rows.map(mapRow);
 }

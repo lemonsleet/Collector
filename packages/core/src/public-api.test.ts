@@ -16,6 +16,14 @@ describe("public API surface (stage 6 A slice)", () => {
     expect(typeof core.ImageParser).toBe("function");
   });
 
+  it("exports the platform registry", () => {
+    expect(Array.isArray(core.BUILTIN_PLATFORMS)).toBe(true);
+    expect(typeof core.resolvePlatform).toBe("function");
+    expect(typeof core.findPlatformDef).toBe("function");
+    expect(typeof core.parseUrlPatterns).toBe("function");
+    expect(core.resolvePlatform("https://b23.tv/ToLLZTE")).toBe("bilibili");
+  });
+
   it("exports the share-text helpers", () => {
     expect(typeof core.extractUrlFromShareText).toBe("function");
     expect(typeof core.deriveTitleFromShareText).toBe("function");

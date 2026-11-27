@@ -28,7 +28,12 @@ import {
 } from "../../src/ui/components";
 import { formatDuration, relativeTime } from "../../src/ui/format";
 import { error, tap, warning } from "../../src/ui/haptics";
-import { cardState, coverSource, displayTitle } from "../../src/ui/itemView";
+import {
+  cardState,
+  coverSource,
+  displayTitle,
+  isLocalOnlyPlatform,
+} from "../../src/ui/itemView";
 import { layout } from "../../src/ui/tokens";
 import { useToast } from "../../src/ui/toast";
 import { useColors } from "../../src/ui/useColors";
@@ -558,18 +563,22 @@ function MetaDot() {
   return <Text className="mx-2 text-meta text-ink-subtle">·</Text>;
 }
 
+/**
+ * CTA for the "open the original" row. Local records have no original page
+ * (PRD §6.4 P4); known remote platforms keep their tuned wording and anything
+ * added later gets the generic fallback instead of losing the row.
+ */
+const ORIGINAL_LABELS: Readonly<Record<string, string>> = {
+  bilibili: "去 B站 观看",
+  youtube: "去 YouTube 观看",
+  web: "打开网页",
+};
+
 function originalLabel(platform: Item["platform"]): string | null {
-  switch (platform) {
-    case "bilibili":
-      return "去 B站 观看";
-    case "youtube":
-      return "去 YouTube 观看";
-    case "web":
-      return "打开网页";
-    case "image":
-    case "note":
-      return null;
+  if (isLocalOnlyPlatform(platform)) {
+    return null;
   }
+  return ORIGINAL_LABELS[platform] ?? "打开原文";
 }
 
 function NotesBlock({

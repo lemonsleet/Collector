@@ -1,6 +1,14 @@
-import { decodeHostname, type Item } from "@collector/core";
+import {
+  BUILTIN_PLATFORMS,
+  decodeHostname,
+  findPlatformDef,
+  type Item,
+  type Platform,
+  type PlatformDef,
+} from "@collector/core";
 
 import { resolveCoverUri } from "../data/files";
+import { t } from "../i18n/copy";
 
 /** The six visible item states (SPEC 9.1 / PRD 6.2). */
 export type ItemCardState =
@@ -10,6 +18,17 @@ export type ItemCardState =
   | "summary_low"
   | "unorganized"
   | "title_only";
+
+/**
+ * Platforms whose records are local only: no remote page to open, no text material
+ * for an AI summary (PRD §6.4 P4). Kept here once instead of as scattered
+ * `platform === "image" || platform === "note"` checks.
+ */
+const LOCAL_ONLY_PLATFORMS: readonly string[] = ["image", "note"];
+
+export function isLocalOnlyPlatform(platform: Platform): boolean {
+  return LOCAL_ONLY_PLATFORMS.includes(platform);
+}
 
 export function cardState(item: Item): ItemCardState {
   if (item.status === "failed") {
@@ -40,11 +59,8 @@ export function displayTitle(item: Item): string {
   if (domain.length > 0) {
     return domain;
   }
-  if (item.platform === "image") {
-    return "图片";
-  }
-  if (item.platform === "note") {
-    return "笔记";
+  if (isLocalOnlyPlatform(item.platform)) {
+    return platformLabel(item.platform);
   }
   return "无标题";
 }
@@ -71,19 +87,37 @@ export function coverSource(item: Item): string | null {
   return item.coverUrl;
 }
 
-export function platformLabel(platform: Item["platform"]): string {
-  switch (platform) {
-    case "bilibili":
-      return "B站";
-    case "youtube":
-      return "YouTube";
-    case "web":
-      return "网页";
-    case "image":
-      return "图片";
-    case "note":
-      return "笔记";
+/**
+ * Display label for a platform id, registry-driven (ARCHITECTURE §3.6 rule 2).
+ *
+ * Resolution order: this app's copy table (zh/en), then the name stored in the
+ * registry row, then the raw id. There is deliberately no switch over known ids,
+ * so a platform added as a row needs no UI change; an id whose row is gone still
+ * renders as itself instead of disappearing.
+ */
+export function platformLabel(
+  platform: Platform,
+  defs: readonly PlatformDef[] = BUILTIN_PLATFORMS,
+): string {
+  const localized: Readonly<Record<string, string>> = t.platform;
+  const translated = localized[platform];
+  if (translated !== undefined && translated.length > 0) {
+    return translated;
   }
+  const def = findPlatformDef(platform, defs);
+  if (def !== null && def.name.length > 0) {
+    return def.name;
+  }
+  return platform;
+}
+
+/** Registry color for a platform, null when the row has none (or is unknown). */
+export function platformColor(
+  platform: Platform,
+  defs: readonly PlatformDef[] = BUILTIN_PLATFORMS,
+): string | null {
+  const def = findPlatformDef(platform, defs);
+  return def === null ? null : def.color;
 }
 
 export function statePhrase(state: ItemCardState): string {

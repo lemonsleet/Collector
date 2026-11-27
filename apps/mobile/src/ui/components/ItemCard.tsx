@@ -1,6 +1,7 @@
 import type { Platform, Snippet } from "@collector/core";
 import { Image, Pressable, Text, useColorScheme, View } from "react-native";
 
+import { usePlatformStore } from "../../state/platformStore";
 import { relativeTime } from "../format";
 import { platformLabel, statePhrase, type ItemCardState } from "../itemView";
 import { elevationFor, layout } from "../tokens";
@@ -58,6 +59,10 @@ export function ItemCard({
   className,
 }: ItemCardProps) {
   const dark = useColorScheme() === "dark";
+  // Same registry the chip uses: the accessibility label must match the visible
+  // chip even after a platform is renamed in the platforms table.
+  const defs = usePlatformStore((store) => store.defs);
+  const label = platformLabel(platform, defs);
   const pill = pillFor(state);
   const showCover = coverUrl !== null && coverUrl !== undefined && coverUrl.length > 0;
   const coverIsPlaceholder =
@@ -67,13 +72,7 @@ export function ItemCard({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={
-        title +
-        "，" +
-        platformLabel(platform) +
-        "，" +
-        relativeTime(savedAt) +
-        "，" +
-        statePhrase(state)
+        title + "，" + label + "，" + relativeTime(savedAt) + "，" + statePhrase(state)
       }
       onPress={onPress}
       style={[{ minHeight: layout.cardHeight }, elevationFor("card", dark)]}
@@ -88,7 +87,7 @@ export function ItemCard({
       >
         {coverIsPlaceholder ? (
           <Text className="px-1 text-center text-meta text-ink-subtle" numberOfLines={2}>
-            {domain !== undefined && domain.length > 0 ? domain : platformLabel(platform)}
+            {domain !== undefined && domain.length > 0 ? domain : label}
           </Text>
         ) : (
           <Image

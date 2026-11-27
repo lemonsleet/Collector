@@ -9,4 +9,5 @@ export * from "./canonical";
 export * from "./entities";
 export * from "./export";
 export * from "./parsers";
+export * from "./platforms";
 export * from "./search";

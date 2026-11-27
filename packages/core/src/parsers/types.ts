@@ -1,8 +1,9 @@
 /**
- * Platforms a Parser can produce. "note" is a local-only record with no parser
- * (ARCHITECTURE §9.1).
+ * Platform id a Parser can produce: a registry id (ARCHITECTURE §3.6), not a
+ * union, so a new parser never changes a core type. "note" is a local-only
+ * record with no parser (ARCHITECTURE §9.1).
  */
-export type ParserPlatform = "bilibili" | "youtube" | "web" | "image";
+export type ParserPlatform = string;
 
 export interface HttpRequestInit {
   readonly headers?: Readonly<Record<string, string>>;

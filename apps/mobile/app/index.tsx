@@ -1,4 +1,9 @@
-import { buildSearchQuery, buildSnippet, type Snippet } from "@collector/core";
+import {
+  buildSearchQuery,
+  buildSnippet,
+  type Platform,
+  type Snippet,
+} from "@collector/core";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BackHandler, FlatList, Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
@@ -6,9 +11,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../src/data/changeBus";
 import { search, type SearchResult } from "../src/data/itemRepo";
+import { t } from "../src/i18n/copy";
 import { useAiConfigStore } from "../src/state/aiStore";
 import { useFeedStore } from "../src/state/feedStore";
 import { useIsOffline } from "../src/state/network";
+import { usePlatformStore } from "../src/state/platformStore";
 import {
   EmptyState,
   ErrorState,
@@ -16,12 +23,20 @@ import {
   IconButton,
   ItemCard,
   OfflineBanner,
+  PlatformFilterChips,
   SearchBar,
   SearchInput,
   SkeletonCard,
   type EmptyAction,
 } from "../src/ui/components";
-import { cardState, coverSource, displayDomain, displayTitle } from "../src/ui/itemView";
+import {
+  cardState,
+  coverSource,
+  displayDomain,
+  displayTitle,
+  isLocalOnlyPlatform,
+  platformLabel,
+} from "../src/ui/itemView";
 import { layout } from "../src/ui/tokens";
 import { useToast } from "../src/ui/toast";
 
@@ -42,6 +57,10 @@ export default function FeedScreen() {
   const counts = useFeedStore((state) => state.counts);
   const hasLoaded = useFeedStore((state) => state.hasLoaded);
   const load = useFeedStore((state) => state.load);
+  // Platform view (ARCHITECTURE §3.1): one registry id or null for "all".
+  const platform = useFeedStore((state) => state.platform);
+  const setPlatform = useFeedStore((state) => state.setPlatform);
+  const platformDefs = usePlatformStore((state) => state.defs);
 
   // P6 is behind the gear; the "配置 AI" affordance only appears when AI is
   // known to be unconfigured (null = still reading, so no flicker).
@@ -93,10 +112,12 @@ export default function FeedScreen() {
   const configureAi = useCallback((): void => {
     router.push("/settings/ai");
   }, [router]);
-  // Images and notes never get an AI summary, so they must not advertise one.
+  // Images and notes never get an AI summary (PRD §6.4 P4), so they must not
+  // advertise one. Local-only kinds are the one capability rule the registry does
+  // not carry as a column, so it lives in itemView instead of here.
   const onConfigureAi = aiConfigured === false ? configureAi : undefined;
-  const aiActionFor = (platform: "bilibili" | "youtube" | "web" | "image" | "note") =>
-    platform === "image" || platform === "note" ? undefined : onConfigureAi;
+  const aiActionFor = (platformId: Platform) =>
+    isLocalOnlyPlatform(platformId) ? undefined : onConfigureAi;
 
   // Debounce keystrokes; the previous batch of results stays on screen until
   // the new one replaces it (no spinner, no empty flash).
@@ -254,6 +275,13 @@ export default function FeedScreen() {
   const showSkeleton = status === "loading" || (!hasLoaded && items.length === 0);
   const showError = status === "error" && items.length === 0;
   const showEmpty = !showSkeleton && !showError && items.length === 0 && status === "ready";
+  // A filtered view can be empty while the collection is not: that deserves the
+  // platform-specific copy with a way out, not the first-run empty state.
+  const showPlatformEmpty = showEmpty && platform !== null && counts.total > 0;
+  const activePlatformLabel = platform === null ? null : platformLabel(platform, platformDefs);
+  // Chips appear with the collection and stay while a filter is active, so the
+  // user can always undo the filter even if the view it produced is empty.
+  const showPlatformChips = counts.total > 0 || platform !== null;
 
   const feedBody: ReactNode = showError ? (
     <ErrorState
@@ -264,23 +292,42 @@ export default function FeedScreen() {
       retry={{ label: "重试", onPress: () => void load() }}
     />
   ) : showEmpty ? (
-    <EmptyState
-      variant="feed"
-      title="还没有收藏"
-      description="在 B站 / YouTube 点分享，选 Collector"
-      actions={[
-        {
-          label: "粘贴链接",
-          onPress: () => router.push("/save"),
-          variant: "primary",
-        },
-      ]}
-      collapsible={{
-        label: "分享面板里没有？",
-        content:
-          "在 B站 / YouTube / Chrome 里点分享，找到 Collector。\n系统分享面板可以左右滑动换页。\n也可以点右下角 + 直接粘贴链接。",
-      }}
-    />
+    showPlatformEmpty ? (
+      <EmptyState
+        variant="feed"
+        title={t.feed.platformEmptyTitle}
+        description={
+          activePlatformLabel === null
+            ? t.feed.platformEmptyDescription
+            : activePlatformLabel + " · " + t.feed.platformEmptyDescription
+        }
+        actions={[
+          {
+            label: t.feed.platformEmptyAction,
+            onPress: () => void setPlatform(null),
+            variant: "primary",
+          },
+        ]}
+      />
+    ) : (
+      <EmptyState
+        variant="feed"
+        title="还没有收藏"
+        description="在 B站 / YouTube 点分享，选 Collector"
+        actions={[
+          {
+            label: "粘贴链接",
+            onPress: () => router.push("/save"),
+            variant: "primary",
+          },
+        ]}
+        collapsible={{
+          label: "分享面板里没有？",
+          content:
+            "在 B站 / YouTube / Chrome 里点分享，找到 Collector。\n系统分享面板可以左右滑动换页。\n也可以点右下角 + 直接粘贴链接。",
+        }}
+      />
+    )
   ) : showSkeleton ? (
     <View
       style={{ paddingHorizontal: layout.pagePadding, paddingTop: 12, gap: 12 }}
@@ -475,6 +522,14 @@ export default function FeedScreen() {
       ) : null}
 
       <View style={{ flex: 1 }}>
+        {!searchActive && showPlatformChips ? (
+          <PlatformFilterChips
+            defs={platformDefs}
+            selected={platform}
+            onSelect={(next) => void setPlatform(next)}
+          />
+        ) : null}
+
         {feedBody}
 
         {searchActive ? (

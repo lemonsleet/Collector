@@ -1,10 +1,17 @@
 import type { CategoryL1 } from "./category";
 
 /**
- * Source platform (ARCHITECTURE §3.1 / `items.platform`).
+ * Source platform id (ARCHITECTURE §3.1 / `items.platform`).
+ *
+ * Deliberately a plain string, not a union: the platform list is data
+ * (ARCHITECTURE §3.6 `platforms` registry, BUILTIN_PLATFORMS). Adding a platform
+ * must not require touching this type, the parsers or the UI, and historical
+ * rows must keep rendering after a platform is disabled or removed. Validate ids
+ * with `findPlatformDef` / `resolvePlatform` where a registry is available.
+ *
  * Platform collections are views (WHERE platform = ?), never folder_items rows.
  */
-export type Platform = "bilibili" | "youtube" | "web" | "image" | "note";
+export type Platform = string;
 
 /** Content shape, maps to `items.content_type`. */
 export type ContentType = "video" | "article" | "image" | "note" | "link";

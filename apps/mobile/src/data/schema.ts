@@ -1,3 +1,5 @@
+import type { PlatformDef } from "@collector/core";
+
 /**
  * SQLite schema v1.
  *
@@ -144,3 +146,65 @@ CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(
   tokenize = 'trigram'
 );
 `;
+
+/**
+ * Schema v2: platform registry (ARCHITECTURE §3.6).
+ *
+ * Additive only (ARCHITECTURE §3.4): one new table plus its seed rows. Nothing in
+ * `items` is altered -- `items.platform` keeps holding plain id strings and gains
+ * no foreign key on purpose (§3.6 rule 1): disabling or removing a platform must
+ * never invalidate, cascade or block the history that references it.
+ *
+ * Re-running this block is safe (IF NOT EXISTS + INSERT OR IGNORE), so a failed
+ * migration can simply be retried.
+ */
+export const SCHEMA_V2_SQL = `
+CREATE TABLE IF NOT EXISTS platforms (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  icon TEXT,
+  color TEXT,
+  url_patterns TEXT NOT NULL,
+  parser_key TEXT,
+  deep_link_scheme TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+`;
+
+/** SQL literal for one nullable text value (single quotes escaped, never interpolated). */
+function sqlText(value: string | null): string {
+  if (value === null) {
+    return "NULL";
+  }
+  return "'" + value.replace(/'/g, "''") + "'";
+}
+
+/**
+ * Seed rows for the built-in registry, built from core's BUILTIN_PLATFORMS so the
+ * table and the in-memory fallback can never drift apart.
+ *
+ * INSERT OR IGNORE (not REPLACE) keeps this migration append-only: a user who
+ * later disables a platform keeps that choice, and re-running the migration only
+ * adds the rows that are genuinely missing.
+ */
+export function platformSeedSql(defs: readonly PlatformDef[]): string {
+  const columns =
+    "(id, name, icon, color, url_patterns, parser_key, deep_link_scheme, enabled, sort_order)";
+  return defs
+    .map((def) => {
+      const values = [
+        sqlText(def.id),
+        sqlText(def.name),
+        sqlText(def.icon),
+        sqlText(def.color),
+        sqlText(JSON.stringify(def.urlPatterns)),
+        sqlText(def.parserKey),
+        sqlText(def.deepLinkScheme),
+        def.enabled ? "1" : "0",
+        String(def.sortOrder),
+      ].join(", ");
+      return "INSERT OR IGNORE INTO platforms " + columns + " VALUES (" + values + ");";
+    })
+    .join("\n");
+}

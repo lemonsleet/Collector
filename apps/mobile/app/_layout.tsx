@@ -11,6 +11,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { resumeEnrichOnLaunch } from "../src/data/ingest";
 import { useHapticsStore } from "../src/state/hapticsStore";
+import { usePlatformStore } from "../src/state/platformStore";
 import { ShareIntentBridge } from "../src/ui/ShareIntentBridge";
 import { useColors } from "../src/ui/useColors";
 import { ToastProvider } from "../src/ui/toast";
@@ -47,6 +48,10 @@ function RootStack() {
     // Hydrate the haptics switch once per launch; until it resolves the helper
     // defaults to on, so the very first tap is never silent by accident.
     void useHapticsStore.getState().refresh();
+    // Platform registry (ARCHITECTURE §3.6) is a projection of the SQLite table;
+    // until it resolves the store already serves BUILTIN_PLATFORMS, so chips and
+    // card labels never start empty.
+    void usePlatformStore.getState().hydrate();
   }, []);
 
   return (
