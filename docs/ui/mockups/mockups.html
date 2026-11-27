@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Collector App — M1 设计图</title>
+<style>
+*{box-sizing:border-box;-webkit-font-smoothing:antialiased;margin:0;padding:0}
+:root{
+  --canvas:#F6F6F7; --surface:#FFFFFF; --sunken:#EFEFF2;
+  --ink:#1A1A1E; --ink-muted:#55555E; --ink-subtle:#65656F; --ink-disabled:#A6A6AE; --ink-inverse:#FFFFFF;
+  --line:#E3E3E7; --line-strong:#D2D2D8;
+  --accent:#2563EB; --accent-pressed:#1D4ED8; --accent-soft:#EFF4FE; --accent-inverse:#A9C4FF;
+  --danger:#C0261E; --danger-soft:#FBEAE8;
+  --warn:#8A4B00; --warn-soft:#FBF1DE;
+  --success:#1F6B3B; --success-soft:#E4F1E8;
+}
+body{background:#D9D9DE;font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
+.slot{font-size:16px;line-height:24px;color:var(--ink)}
+.slot.board{display:flex;gap:16px;padding:16px;background:#FFFFFF}
+.slot.board .sheet{width:390px;border:1px solid #D8D8DE;border-radius:22px;box-shadow:0 2px 10px rgba(0,0,0,.07)}
+.sheet{width:390px;height:844px;background:var(--canvas);position:relative;overflow:hidden;display:flex;flex-direction:column;color:var(--ink)}
+.sheet.dark{
+  --canvas:#0E0E10; --surface:#1A1A1E; --sunken:#26262B;
+  --ink:#F2F2F4; --ink-muted:#B4B4BC; --ink-subtle:#9A9AA4; --ink-disabled:#6B6B74; --ink-inverse:#0B1020;
+  --line:#33333A; --line-strong:#4A4A53;
+  --accent:#7EA6FF; --accent-pressed:#A8C2FF; --accent-soft:#1E2A44; --accent-inverse:#1D4ED8;
+  --danger:#FF8A80; --danger-soft:#3A1F1D;
+  --warn:#F0B429; --warn-soft:#3A2E14;
+  --success:#7BD69B; --success-soft:#172E20;
+}
+/* status bar */
+.status{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:13px;font-weight:600}
+.status .right{display:flex;align-items:center;gap:6px}
+.bars{display:flex;align-items:flex-end;gap:2px;height:9px}
+.bars i{width:3px;background:var(--ink);border-radius:1px;display:block}
+.bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:6px}.bars i:nth-child(3){height:9px}
+.batt{width:22px;height:11px;border:1.5px solid var(--ink);border-radius:3px;position:relative}
+.batt:after{content:"";position:absolute;top:1.5px;bottom:1.5px;left:1.5px;right:6px;background:var(--ink);border-radius:1px}
+/* top bar */
+.topbar{height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px}
+.search{flex:1;height:44px;border-radius:8px;background:var(--sunken);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--ink-subtle);font-size:16px}
+.iconbtn{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:999px;color:var(--ink)}
+.iconbtn.pressed{background:var(--sunken)}
+button{font:inherit;border:0;background:none;color:inherit;cursor:default}
+/* banners */
+.banner{flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;font-size:13px;line-height:18px}
+.banner.offline{height:32px;background:var(--sunken);color:var(--ink-muted)}
+.banner.jobs{height:32px;background:var(--canvas);border-bottom:1px solid var(--line);color:var(--ink-muted)}
+.banner.ai{height:44px;background:var(--warn-soft);color:var(--warn)}
+.banner .act{margin-left:auto;font-weight:500}
+.banner.ai .act{color:var(--ink)}
+/* list + card */
+.list{flex:1;padding:0 16px 96px;overflow:hidden}
+.card{height:144px;display:flex;gap:12px;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.card + .card{margin-top:12px}
+.cover{width:104px;height:59px;flex:none;border-radius:8px;background:var(--sunken);position:relative;overflow:hidden}
+.cover.g1{background:linear-gradient(135deg,#DCE3EF,#C3CEDF)}
+.cover.g2{background:linear-gradient(135deg,#E7DCD2,#CDBCA9)}
+.cover.g3{background:linear-gradient(135deg,#D9E4DC,#B9CEC3)}
+.cover.g4{background:linear-gradient(135deg,#E3DCEA,#C9BFD6)}
+.sheet.dark .cover.g1{background:linear-gradient(135deg,#242C3A,#333D4E)}
+.sheet.dark .cover.g2{background:linear-gradient(135deg,#2F2B25,#413B31)}
+.sheet.dark .cover.g3{background:linear-gradient(135deg,#232F29,#34413A)}
+.sheet.dark .cover.g4{background:linear-gradient(135deg,#2B2735,#3B3547)}
+.play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.play:after{content:"";width:0;height:0;border-left:10px solid rgba(255,255,255,.9);border-top:6px solid transparent;border-bottom:6px solid transparent;margin-left:3px}
+.domain{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:18px;color:var(--ink-subtle);padding:0 6px;text-align:center;word-break:break-all}
+.body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-start;gap:2px}
+.body > *{flex:none}
+.title{font-size:17px;line-height:24px;font-weight:600;color:var(--ink)}
+.sum{font-size:16px;line-height:24px;color:var(--ink-muted)}
+.t2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.t1{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.meta{height:18px;margin-top:auto;display:flex;align-items:center;gap:6px;font-size:13px;line-height:18px;color:var(--ink-subtle);white-space:nowrap}
+.chip{height:20px;border-radius:999px;background:var(--sunken);color:var(--ink-muted);font-size:12px;line-height:20px;font-weight:500;padding:0 8px;display:inline-flex;align-items:center}
+.badge{height:18px;border-radius:4px;background:var(--warn-soft);color:var(--warn);font-size:12px;line-height:18px;font-weight:500;padding:0 6px;display:inline-flex;align-items:center;gap:4px}
+.pill{height:18px;border-radius:4px;background:var(--sunken);color:var(--ink-subtle);font-size:12px;line-height:18px;font-weight:500;padding:0 6px;display:inline-flex;align-items:center}
+.pill.danger{background:var(--danger-soft);color:var(--danger)}
+.pill.ml{margin-left:auto}
+.sk{background:var(--sunken);border-radius:4px}
+.link{color:var(--accent);font-weight:500}
+.muted{color:var(--ink-muted)}
+.subtle{color:var(--ink-subtle)}
+/* fab + toast */
+.fab{position:absolute;right:16px;bottom:76px;width:56px;height:56px;border-radius:999px;background:var(--accent);color:var(--ink-inverse);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,.22)}
+.toast{position:absolute;left:16px;right:16px;bottom:32px;height:48px;border-radius:12px;background:var(--ink);color:var(--ink-inverse);display:flex;align-items:center;padding:0 16px;font-size:16px;line-height:24px;font-weight:500;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.toast .act{margin-left:auto;color:var(--accent-inverse);font-weight:600}
+/* buttons */
+.btn{height:44px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;line-height:22px;font-weight:500;gap:8px}
+.btn.primary{background:var(--accent);color:var(--ink-inverse)}
+.btn.secondary{background:var(--surface);color:var(--ink);border:1px solid var(--line-strong)}
+.btn.destructive{color:var(--danger)}
+.btn.disabled{background:var(--sunken);color:var(--ink-disabled)}
+/* rows */
+.section{margin:24px 16px 8px;height:24px;display:flex;align-items:center;justify-content:space-between;font-size:13px;line-height:18px;font-weight:500;color:var(--ink-subtle)}
+.group{margin:0 16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.row{min-height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;font-size:16px;line-height:22px;font-weight:500}
+.row + .row{border-top:1px solid var(--line)}
+.row .val{margin-left:auto;color:var(--ink-muted);font-weight:400}
+.row .chev{color:var(--ink-subtle);margin-left:auto}
+.row .val + .chev{margin-left:4px}
+.hint{margin:8px 16px 0;font-size:13px;line-height:18px;color:var(--ink-subtle)}
+.hint.danger{color:var(--danger)}
+/* proto helpers */
+.stack{display:flex;flex-direction:column;flex:1;min-height:0}
+.pad{padding:0 16px}
+.spacer{flex:1}
+.footer{padding:16px;padding-bottom:32px;flex:none}
+.row2{display:flex;gap:12px;flex:1}
+.row2 > *{flex:1}
+</style>
+</head>
+<body>
+
+<div class="slot board" id="p1">
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div style="height:44px;flex:none;display:flex;align-items:center;justify-content:flex-end;padding:0 16px;font-size:16px;line-height:22px;font-weight:500;color:var(--ink-muted)">跳过</div>
+    <div class="stack" style="padding:40px 20px 0">
+      <div style="font-size:28px;line-height:36px;font-weight:600;letter-spacing:-0.2px">收藏，<br>能用了才算存下</div>
+      <div style="margin-top:16px;font-size:16px;line-height:24px;color:var(--ink-muted);color:var(--ink-muted)">从“存下来”到“还用得上”。</div>
+      <div style="margin-top:32px;display:flex;flex-direction:column;gap:20px">
+        <div>
+          <div style="font-size:16px;line-height:24px;font-weight:600">存得下</div>
+          <div style="margin-top:2px;font-size:16px;line-height:24px;color:var(--ink-muted)">在 B站 / YouTube 点分享，两步入库</div>
+        </div>
+        <div>
+          <div style="font-size:16px;line-height:24px;font-weight:600">看得懂</div>
+          <div style="margin-top:2px;font-size:16px;line-height:24px;color:var(--ink-muted)">自动生成摘要，不配 AI 也能存</div>
+        </div>
+        <div>
+          <div style="font-size:16px;line-height:24px;font-weight:600">找得回</div>
+          <div style="margin-top:2px;font-size:16px;line-height:24px;color:var(--ink-muted)">两个字的词也能搜到正文</div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+        <div style="width:16px;height:8px;border-radius:999px;background:var(--accent)"></div>
+        <div style="width:8px;height:8px;border-radius:999px;background:var(--sunken)"></div>
+        <div style="width:8px;height:8px;border-radius:999px;background:var(--sunken)"></div>
+      </div>
+      <div class="btn primary" style="margin-bottom:32px">下一步</div>
+    </div>
+  </div>
+
+    <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div style="height:44px;flex:none;display:flex;align-items:center;justify-content:flex-end;padding:0 16px;font-size:16px;line-height:22px;font-weight:500;color:var(--ink-muted)">跳过</div>
+    <div class="stack" style="padding:40px 20px 0">
+      <div style="font-size:28px;line-height:36px;font-weight:600;letter-spacing:-0.2px">摘要要不要<br>现在配？</div>
+      <div style="margin-top:24px;padding:16px;border-radius:12px;background:var(--surface);border:1px solid var(--line);font-size:16px;line-height:24px;color:var(--ink)">不配置也能存、能看、能搜，只是没有摘要。</div>
+      <div style="margin-top:16px;font-size:16px;line-height:24px;color:var(--ink-muted)">Key 只存在这台手机的安全存储里，不会上传到别处。</div>
+      <div class="spacer"></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+        <div style="width:8px;height:8px;border-radius:999px;background:var(--sunken)"></div>
+        <div style="width:16px;height:8px;border-radius:999px;background:var(--accent)"></div>
+        <div style="width:8px;height:8px;border-radius:999px;background:var(--sunken)"></div>
+      </div>
+      <div class="btn primary">去配置 AI</div>
+      <div style="height:44px;display:flex;align-items:center;justify-content:center;margin-bottom:16px;font-size:16px;line-height:22px;font-weight:500;color:var(--ink-muted)">以后再说</div>
+    </div>
+  </div>
+
+<div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div style="height:44px;flex:none;display:flex;align-items:center;justify-content:flex-end;padding:0 16px;font-size:16px;line-height:22px;font-weight:500;color:var(--ink-muted)">跳过</div>
+    <div class="stack" style="padding:40px 20px 0">
+      <div style="font-size:22px;line-height:30px;font-weight:600">自检结果</div>
+      <div style="margin-top:8px;font-size:16px;line-height:24px;color:var(--ink-muted)">三项检查不拦路，现在就能用。</div>
+      <div class="group" style="margin:24px 0 0">
+        <div class="row"><span>本地存储</span><span class="val" style="color:var(--success);display:flex;align-items:center;gap:6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg> 可用</span></div>
+        <div class="row"><span>分享接收</span><span class="val">待验证</span></div>
+        <div class="row"><span>AI 状态</span><span class="val">未配置</span></div>
+      </div>
+      <div class="hint" style="margin:8px 0 0">未配置也能存、能看、能搜，只是没有摘要。</div>
+      <div style="margin-top:32px;display:flex;align-items:center;gap:8px;font-size:16px;line-height:22px;font-weight:500;color:var(--ink)">分享面板里找不到？<span class="chev" style="color:var(--ink-subtle)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 9.5l6 6 6-6"/></svg></span></div>
+      <div class="spacer"></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+        <div style="width:8px;height:8px;border-radius:999px;background:var(--sunken)"></div>
+        <div style="width:8px;height:8px;border-radius:999px;background:var(--sunken)"></div>
+        <div style="width:16px;height:8px;border-radius:999px;background:var(--accent)"></div>
+      </div>
+      <div class="btn primary" style="margin-bottom:32px">开始使用</div>
+    </div>
+  </div>
+</div>
+
+<div class="slot" id="p2">
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar">
+      <div class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><span>搜索标题、摘要、备注</span></div>
+      <div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h6M14 7h6"/><circle cx="12" cy="7" r="2"/><path d="M4 12h10M18 12h2"/><circle cx="16" cy="12" r="2"/><path d="M4 17h4M12 17h8"/><circle cx="10" cy="17" r="2"/></svg></div>
+    </div>
+    <div class="banner offline">离线 · 3 条待整理</div>
+    <div class="banner jobs">12 条整理中 <span style="margin-left:auto;color:var(--ink-subtle)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 9.5l6 6 6-6"/></svg></span></div>
+    <div class="list" style="padding-top:12px">
+      <div class="card">
+        <div class="cover g1"><div class="play"></div></div>
+        <div class="body">
+          <div class="title t2">Claude Code 三个月：我为什么卸载了 Cursor</div>
+          <div class="sum t1" style="color:var(--ink-subtle)">正在生成摘要 ···</div>
+          <div class="meta"><span class="chip">B站</span><span>刚刚</span><span class="pill ml">整理中</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover g2"><div class="play"></div></div>
+        <div class="body">
+          <div class="title t2">SQLite 全文检索：trigram 索引到底怎么用</div>
+          <div class="sum t2">讲了 FTS5 的 trigram 分词在中文场景下的三个坑，以及 1–2 字查询为什么必须退回 LIKE。</div>
+          <div class="meta"><span class="chip">B站</span><span>2 小时前</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover g3"><div class="play"></div></div>
+        <div class="body">
+          <div class="title t2">Claude Code: From Zero to Production</div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <div><span class="badge">⚠ AI 推测</span></div>
+            <div class="sum t1">介绍如何把一个本地 CLI 工具接入真实项目的发布流程。</div>
+          </div>
+          <div class="meta"><span class="chip">YouTube</span><span>昨天</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover g4"></div>
+        <div class="body">
+          <div class="title t2">用 SQLite 做全文检索的几个坑</div>
+          <div class="sum t1"><span style="color:var(--ink-subtle)">未整理</span> · <span class="link">配置 AI</span></div>
+          <div class="meta"><span class="chip">网页</span><span>3 天前</span><span class="pill ml">未整理</span></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="cover"><div class="domain">b23.tv</div></div>
+        <div class="body">
+          <div class="title t2">b23.tv/JvK2mQ1</div>
+          <div class="sum t1" style="color:var(--ink-muted)">无法获取 · 重试</div>
+          <div class="meta"><span class="chip">B站</span><span>2026-11-18</span><span class="pill danger ml">无法获取</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="fab"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+    <div class="toast">已保存<span class="act">查看</span></div>
+  </div>
+</div>
+
+<div class="slot board" id="p2st">
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar"><div class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><span>搜索标题、摘要、备注</span></div><div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h6M14 7h6"/><circle cx="12" cy="7" r="2"/><path d="M4 12h10M18 12h2"/><circle cx="16" cy="12" r="2"/><path d="M4 17h4M12 17h8"/><circle cx="10" cy="17" r="2"/></svg></div></div>
+    <div class="stack" style="padding:0 32px;text-align:center;align-items:center;justify-content:center">
+      <div style="font-size:17px;line-height:24px;font-weight:600">还没有收藏</div>
+      <div style="margin-top:8px;font-size:16px;line-height:24px;color:var(--ink-muted)">在 B站 / YouTube 点分享，选 Collector</div>
+      <div class="btn primary" style="width:160px;margin-top:24px">粘贴链接</div>
+      <div style="margin-top:16px;height:44px;display:flex;align-items:center;font-size:16px;line-height:22px;font-weight:500;color:var(--accent)">分享面板里没有？</div>
+    </div>
+  </div>
+
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar"><div class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><span>搜索标题、摘要、备注</span></div><div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h6M14 7h6"/><circle cx="12" cy="7" r="2"/><path d="M4 12h10M18 12h2"/><circle cx="16" cy="12" r="2"/><path d="M4 17h4M12 17h8"/><circle cx="10" cy="17" r="2"/></svg></div></div>
+    <div class="list" style="padding-top:12px">
+      <div class="card">
+        <div class="cover"></div>
+        <div class="body">
+          <div class="sk" style="height:16px;width:62%"></div>
+          <div class="sk" style="height:16px;width:40%"></div>
+          <div class="sk" style="height:12px;width:90%"></div>
+          <div class="sk" style="height:12px;width:70%"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover"></div>
+        <div class="body">
+          <div class="sk" style="height:16px;width:70%"></div>
+          <div class="sk" style="height:16px;width:35%"></div>
+          <div class="sk" style="height:12px;width:88%"></div>
+          <div class="sk" style="height:12px;width:60%"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover"></div>
+        <div class="body">
+          <div class="sk" style="height:16px;width:55%"></div>
+          <div class="sk" style="height:16px;width:45%"></div>
+          <div class="sk" style="height:12px;width:92%"></div>
+          <div class="sk" style="height:12px;width:66%"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover"></div>
+        <div class="body">
+          <div class="sk" style="height:16px;width:64%"></div>
+          <div class="sk" style="height:16px;width:38%"></div>
+          <div class="sk" style="height:12px;width:86%"></div>
+          <div class="sk" style="height:12px;width:58%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar"><div class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><span>搜索标题、摘要、备注</span></div><div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h6M14 7h6"/><circle cx="12" cy="7" r="2"/><path d="M4 12h10M18 12h2"/><circle cx="16" cy="12" r="2"/><path d="M4 17h4M12 17h8"/><circle cx="10" cy="17" r="2"/></svg></div></div>
+    <div class="stack" style="padding:0 32px;align-items:center;justify-content:center;text-align:center">
+      <div style="font-size:17px;line-height:24px;font-weight:600">数据打不开</div>
+      <div style="margin-top:8px;font-size:16px;line-height:24px;color:var(--ink-muted)">本地数据库读取失败，收藏还在手机上。</div>
+      <div class="btn primary" style="width:140px;margin-top:24px">重试</div>
+      <div style="margin-top:16px;font-size:13px;line-height:18px;color:var(--ink-subtle);display:flex;align-items:center;gap:4px">详细信息 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 9.5l6 6 6-6"/></svg></div>
+    </div>
+  </div>
+
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar"><div class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><span>搜索标题、摘要、备注</span></div><div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h6M14 7h6"/><circle cx="12" cy="7" r="2"/><path d="M4 12h10M18 12h2"/><circle cx="16" cy="12" r="2"/><path d="M4 17h4M12 17h8"/><circle cx="10" cy="17" r="2"/></svg></div></div>
+    <div class="banner offline">离线 · 3 条待整理</div>
+    <div class="list" style="padding-top:12px">
+      <div class="card">
+        <div class="cover"><div class="domain">笔记</div></div>
+        <div class="body">
+          <div class="title t2">午休时想到的三条产品原则</div>
+          <div class="sum t2">1. 收藏不是收藏，是待加工原料。2. 整理成本必须低于收益。3. 找不到等于没存。</div>
+          <div class="meta"><span class="chip">笔记</span><span>1 小时前</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover g2"></div>
+        <div class="body">
+          <div class="title t2">截图：SQLite 迁移流程图</div>
+          <div class="sum t1" style="color:var(--ink-subtle)">补一句这是什么</div>
+          <div class="meta"><span class="chip">图片</span><span>昨天</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover"><div class="domain">b23.tv</div></div>
+        <div class="body">
+          <div class="title t2">b23.tv/JvK2mQ1</div>
+          <div class="sum t1" style="color:var(--ink-muted)">无法获取 · 重试</div>
+          <div class="meta"><span class="chip">B站</span><span>2026-11-18</span><span class="pill danger ml">无法获取</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover g3"><div class="play"></div></div>
+        <div class="body">
+          <div class="title t2">Keyboard 输入法在 RN 里的三个坑</div>
+          <div class="sum t2">从 adjustResize 到 KeyboardAvoidingView，讲清楚双端键盘布局为什么总对不齐。</div>
+          <div class="meta"><span class="chip">B站</span><span>3 天前</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="slot" id="p3">
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar">
+      <div class="search" style="background:var(--surface);border:1px solid var(--accent);color:var(--ink)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><span style="color:var(--ink)">索引</span><span style="margin-left:auto;display:flex;color:var(--ink-subtle)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg></span></div>
+      <div class="iconbtn" style="width:auto;padding:0 4px;font-size:16px;line-height:22px;font-weight:500;color:var(--accent)">取消</div>
+    </div>
+    <div style="height:32px;flex:none;display:flex;align-items:center;padding:0 16px;font-size:13px;line-height:18px;color:var(--ink-subtle)">短词只搜标题、摘要和备注</div>
+    <div class="list" style="padding-top:4px">
+      <div class="card">
+        <div class="cover g2"><div class="play"></div></div>
+        <div class="body">
+          <div class="title t2">SQLite 全文检索：trigram 索引到底怎么用</div>
+          <div class="sum t2">讲了 FTS5 的 <span style="background:var(--accent-soft);text-decoration:underline;text-underline-offset:2px">索引</span> 在中文场景下的三个坑，以及 1–2 字查询为什么必须退回 LIKE。</div>
+          <div class="meta"><span class="chip">B站</span><span>2 小时前</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover g1"><div class="play"></div></div>
+        <div class="body">
+          <div class="title t2">给 1000 条收藏建全文索引：从 SQLite 到 FTS5</div>
+          <div class="sum t2">自建 <span style="background:var(--accent-soft);text-decoration:underline;text-underline-offset:2px">索引</span> 的完整过程，含 20 MB 文本的查询耗时实测。</div>
+          <div class="meta"><span class="chip">网页</span><span>5 天前</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover g4"></div>
+        <div class="body">
+          <div class="title t2">搜索体验手记：为什么“搜不到”比“搜得慢”更致命</div>
+          <div class="sum t2">用户记不住标题时只会输入两个字，而两个字恰好是 <span style="background:var(--accent-soft);text-decoration:underline;text-underline-offset:2px">索引</span> 最脆弱的地方。</div>
+          <div class="meta"><span class="chip">笔记</span><span>2026-11-14</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover g3"><div class="play"></div></div>
+        <div class="body">
+          <div class="title t2">Rebuilding search for a personal archive</div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <div><span class="badge">⚠ AI 推测</span></div>
+            <div class="sum t1">讲一个人如何给几千条收藏重建检索层。</div>
+          </div>
+          <div class="meta"><span class="chip">YouTube</span><span>上周</span></div>
+        </div>
+      </div>
+    </div>
+<div class="fab"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+  </div>
+  </div>
+
+<div class="slot board" id="p4">
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar"><div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></div></div>
+    <div style="padding:0 16px">
+      <div style="width:358px;height:201px;border-radius:12px;background:linear-gradient(135deg,#DCE3EF,#C3CEDF);position:relative;overflow:hidden">
+        <div class="play"></div>
+      </div>
+      <div style="margin-top:16px;font-size:22px;line-height:30px;font-weight:600">SQLite 全文检索：trigram 索引到底怎么用</div>
+      <div style="margin-top:8px;display:flex;align-items:center;gap:6px;font-size:13px;line-height:18px;color:var(--ink-subtle)">
+        <span>张工</span><span>·</span><span class="chip">B站</span><span>·</span><span>2 小时前</span><span>·</span><span>18:24</span>
+      </div>
+      <div class="section" style="margin:24px 0 8px">AI 摘要</div>
+      <div style="font-size:16px;line-height:24px;color:var(--ink-muted)">用实测数据讲清 FTS5 trigram 分词在中文下的边界：为什么 1–2 个字会静默返回 0 行，为什么必须退回 LIKE 兜底，以及 1000 条、20 MB 文本时三种查询各自的实际耗时。</div>
+      <div style="margin-top:8px;font-size:16px;line-height:24px;font-weight:500;color:var(--accent)">展开</div>
+    </div>
+  </div>
+
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar"><div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></div></div>
+    <div style="padding:0 16px">
+      <div style="margin-top:-8px;height:120px;border-radius:12px;background:linear-gradient(135deg,#DCE3EF,#C3CEDF);opacity:.5"></div>
+      <div class="section" style="margin:8px 0 8px">备注</div>
+      <div style="border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);padding:12px;min-height:96px">
+        <div style="font-size:16px;line-height:24px;color:var(--ink)">trigram 那段可以复用，2 字查询退回 LIKE 这个结论我这边也验证过。</div>
+      </div>
+      <div style="margin-top:6px;font-size:13px;line-height:18px;color:var(--ink-subtle)">已保存</div>
+      <div class="btn secondary" style="margin-top:24px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg><span>去 B站观看</span></div>
+      <div class="group" style="margin:24px 0 0">
+        <div class="row" style="font-weight:400"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5H6a2 2 0 0 0-2 2v9"/></svg><span>复制链接</span></div>
+        <div class="row" style="font-weight:400;color:var(--danger)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg><span>删除</span></div>
+      </div>
+      <div style="margin-top:16px;font-size:13px;line-height:18px;color:var(--ink-subtle)">删除后 5 秒内可以撤销。</div>
+    </div>
+  </div>
+
+  </div>
+
+<div class="slot" id="p5">
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar"><div class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><span>搜索标题、摘要、备注</span></div><div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h6M14 7h6"/><circle cx="12" cy="7" r="2"/><path d="M4 12h10M18 12h2"/><circle cx="16" cy="12" r="2"/><path d="M4 17h4M12 17h8"/><circle cx="10" cy="17" r="2"/></svg></div></div>
+    <div class="list" style="padding-top:12px">
+      <div class="card">
+        <div class="cover g2"><div class="play"></div></div>
+        <div class="body">
+          <div class="title t2">SQLite 全文检索：trigram 索引到底怎么用</div>
+          <div class="sum t2">讲了 FTS5 的 trigram 分词在中文场景下的三个坑。</div>
+          <div class="meta"><span class="chip">B站</span><span>2 小时前</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover g3"><div class="play"></div></div>
+        <div class="body">
+          <div class="title t2">Claude Code: From Zero to Production</div>
+          <div class="sum t2">介绍如何把一个本地 CLI 工具接入真实项目。</div>
+          <div class="meta"><span class="chip">YouTube</span><span>昨天</span></div>
+        </div>
+      </div>
+    </div>
+    <div style="position:absolute;inset:0;background:rgba(26,26,30,.40)"></div>
+    <div style="position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-radius:16px 16px 0 0;padding:8px 16px 32px;box-shadow:0 -8px 24px rgba(0,0,0,.12)">
+      <div style="width:36px;height:4px;border-radius:999px;background:var(--line);margin:0 auto"></div>
+      <div style="margin-top:16px;font-size:17px;line-height:24px;font-weight:600">粘贴链接</div>
+      <div style="margin-top:16px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);padding:12px;min-height:96px">
+        <div style="font-size:16px;line-height:24px;word-break:break-all">https://www.bilibili.com/video/BV1xx411c7mD<span style="color:var(--ink-subtle)">?spm_id_from=333.999.0.0</span></div>
+      </div>
+      <div style="margin-top:8px;height:44px;display:flex;align-items:center;gap:6px;font-size:16px;line-height:22px;font-weight:500;color:var(--accent)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V3h6v2"/></svg><span>读取剪贴板</span></div>
+      <div style="margin-top:4px;display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;color:var(--ink-subtle)"><span class="chip">B站</span><span>bilibili.com/video/BV1xx411c7mD</span></div>
+      <div style="display:flex;gap:12px;margin-top:24px">
+        <div class="btn secondary" style="flex:1">取消</div>
+        <div class="btn primary" style="flex:1">保存</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="slot" id="p6">
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar"><div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></div><div style="font-size:17px;line-height:24px;font-weight:600">设置</div></div>
+    <div style="flex:1;overflow:hidden">
+      <div class="section" style="margin-top:8px">AI</div>
+      <div class="group">
+        <div class="row"><span>AI 服务商</span><span class="val">未配置</span><span class="chev"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></span></div>
+        <div class="row"><span>发送内容到 AI 服务商</span><div style="margin-left:auto;width:44px;height:26px;border-radius:999px;background:var(--accent);position:relative;flex:none"><div style="position:absolute;top:3px;left:21px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)"></div></div></div>
+      </div>
+      <div class="hint">关闭后只保存，不生成摘要。</div>
+      <div class="section">数据</div>
+      <div class="group">
+        <div class="row"><span>导出备份（JSON）</span><span class="val">&#8203;</span><span class="chev"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></span></div>
+      </div>
+      <div class="hint">数据只存在这台手机上</div>
+      <div class="hint" style="margin-top:2px">图片不包含在本次备份中</div>
+      <div class="section">关于</div>
+      <div class="group">
+        <div class="row"><span>隐私说明</span><span class="chev"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></span></div>
+        <div class="row"><span>分享面板里没有 Collector？</span><span class="chev"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 9.5l6 6 6-6"/></svg></span></div>
+        <div class="row"><span>版本号</span><span class="val">1.0.0（1）</span></div>
+      </div>
+      <div style="margin:24px 16px 0;font-size:13px;line-height:18px;color:var(--ink-subtle)">没有 AI Key 也能存、能看、能搜。</div>
+    </div>
+  </div>
+</div>
+
+<div class="slot" id="p7">
+  <div class="sheet">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar"><div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></div><div style="font-size:17px;line-height:24px;font-weight:600">AI 配置</div></div>
+    <div style="flex:1;overflow:hidden">
+      <div class="section" style="margin-top:8px">服务商</div>
+      <div class="group">
+        <div class="row"><span>DeepSeek</span><span style="margin-left:auto;color:var(--accent)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg></span></div>
+        <div class="row"><span style="color:var(--ink-muted)">OpenAI 兼容</span></div>
+      </div>
+      <div class="section">API Key</div>
+      <div class="group" style="padding:0 16px">
+        <div style="height:44px;display:flex;align-items:center;gap:8px;font-size:16px;line-height:22px">
+          <span style="letter-spacing:2px">sk-••••••••••••••••••••</span>
+          <span style="margin-left:auto;display:flex;color:var(--ink-subtle)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg></span>
+        </div>
+      </div>
+      <div class="hint">摘要会把条目的标题与简介发送到该服务商。</div>
+      <div class="btn secondary" style="margin:16px">测试连接</div>
+      <div style="margin:0 16px;background:var(--danger-soft);border-radius:8px;padding:12px;display:flex;gap:8px;align-items:flex-start">
+        <div style="font-size:13px;line-height:18px;color:var(--danger);flex:1">Key 无效 · 检查是否复制完整</div>
+        <div style="font-size:13px;line-height:18px;font-weight:600;color:var(--danger)">重试</div>
+      </div>
+      <div style="margin:24px 16px 0;display:flex;align-items:center;gap:4px;font-size:16px;line-height:22px;font-weight:500">高级 <span style="color:var(--ink-subtle);display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 9.5l6 6 6-6"/></svg></span></div>
+    </div>
+    <div class="footer"><div class="btn primary">保存</div></div>
+  </div>
+</div>
+
+<div class="slot board" id="dark">
+  <div class="sheet dark">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar"><div class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><span>搜索标题、摘要、备注</span></div><div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h6M14 7h6"/><circle cx="12" cy="7" r="2"/><path d="M4 12h10M18 12h2"/><circle cx="16" cy="12" r="2"/><path d="M4 17h4M12 17h8"/><circle cx="10" cy="17" r="2"/></svg></div></div>
+    <div class="banner jobs">12 条整理中 <span style="margin-left:auto;color:var(--ink-subtle)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 9.5l6 6 6-6"/></svg></span></div>
+    <div class="list" style="padding-top:12px">
+      <div class="card">
+        <div class="cover g1"><div class="play"></div></div>
+        <div class="body">
+          <div class="title t2">SQLite 全文检索：trigram 索引到底怎么用</div>
+          <div class="sum t2">讲了 FTS5 的 trigram 分词在中文场景下的三个坑，以及 1–2 字查询为什么必须退回 LIKE。</div>
+          <div class="meta"><span class="chip">B站</span><span>2 小时前</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover g3"><div class="play"></div></div>
+        <div class="body">
+          <div class="title t2">Claude Code: From Zero to Production</div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <div><span class="badge">⚠ AI 推测</span></div>
+            <div class="sum t1">介绍如何把一个本地 CLI 工具接入真实项目的发布流程。</div>
+          </div>
+          <div class="meta"><span class="chip">YouTube</span><span>昨天</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover g4"></div>
+        <div class="body">
+          <div class="title t2">用 SQLite 做全文检索的几个坑</div>
+          <div class="sum t1"><span style="color:var(--ink-subtle)">未整理</span> · <span class="link">配置 AI</span></div>
+          <div class="meta"><span class="chip">网页</span><span>3 天前</span><span class="pill ml">未整理</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="cover"><div class="domain">b23.tv</div></div>
+        <div class="body">
+          <div class="title t2">b23.tv/JvK2mQ1</div>
+          <div class="sum t1" style="color:var(--ink-muted)">无法获取 · 重试</div>
+          <div class="meta"><span class="chip">B站</span><span>2026-11-18</span><span class="pill danger ml">无法获取</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="fab"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+  </div>
+
+  <div class="sheet dark">
+    <div class="status"><span>9:41</span><div class="right"><div class="bars"><i></i><i></i><i></i></div><div class="batt"></div></div></div>
+    <div class="topbar"><div class="iconbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></div></div>
+    <div style="padding:0 16px">
+      <div style="width:358px;height:201px;border-radius:12px;background:linear-gradient(135deg,#2A3140,#3A4152);position:relative;overflow:hidden"><div class="play"></div></div>
+      <div style="margin-top:16px;font-size:22px;line-height:30px;font-weight:600">Claude Code: From Zero to Production</div>
+      <div style="margin-top:8px;display:flex;align-items:center;gap:6px;font-size:13px;line-height:18px;color:var(--ink-subtle)"><span>Dev Weekly</span><span>·</span><span class="chip">YouTube</span><span>·</span><span>昨天</span></div>
+      <div style="margin-top:8px"><span class="badge">⚠ AI 推测</span></div>
+      <div class="section" style="margin:24px 0 8px">AI 摘要</div>
+      <div style="font-size:16px;line-height:24px;color:var(--ink-muted)">介绍如何把一个本地 CLI 工具接入真实项目的发布流程，包含权限、回滚与灰度三部分。</div>
+      <div class="hint" style="margin:8px 0 0">仅凭标题生成，可信度较低 · 补一句备注</div>
+      <div class="section" style="margin:24px 0 8px">备注</div>
+      <div style="border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);padding:12px;min-height:72px;font-size:16px;line-height:24px;color:var(--ink-subtle)">补一句这是什么</div>
+    </div>
+    <div class="footer" style="justify-content:center"><span style="font-size:13px;line-height:18px;color:var(--ink-subtle)">备注自动保存 · 无需手动提交</span></div>
+  </div>
+</div>
+
+<script>
+const names = {p1:'P1 引导（屏 1 / 屏 3）', p2:'P2 Feed', p2st:'P2 四态：空 / 加载 / 错误 / 离线', p3:'P3 搜索（同屏）', p4:'P4 详情（上 / 下）', p5:'P5 粘贴弹层', p6:'P6 设置', p7:'P7 AI 配置', dark:'暗色模式（Feed / 详情）'};
+const only = new URLSearchParams(location.search).get('only');
+if (only) {
+  document.querySelectorAll('.slot').forEach(s => {
+    const on = s.id === only;
+    s.style.display = on ? (s.classList.contains('board') ? 'flex' : 'block') : 'none';
+  });
+  document.body.style.background = '#FFFFFF';
+} else {
+  document.body.style.cssText = 'padding:32px;display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start;background:#D9D9DE';
+  document.querySelectorAll('.slot').forEach(s => {
+    const box = document.createElement('div');
+    box.style.cssText = 'display:flex;flex-direction:column;gap:8px';
+    const cap = document.createElement('div');
+    cap.textContent = names[s.id] || s.id;
+    cap.style.cssText = 'font:600 13px/18px \'Microsoft YaHei\',sans-serif;color:#3A3A40';
+    s.parentNode.insertBefore(box, s);
+    box.appendChild(cap); box.appendChild(s);
+  });
+}
+</script>
+</body>
+</html>

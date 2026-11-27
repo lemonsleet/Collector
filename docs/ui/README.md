@@ -10,8 +10,9 @@
 | [SPEC.md](./SPEC.md) | 视觉规范：设计令牌（颜色/字号/间距/圆角/阴影/动效）、组件契约总表、可访问性、**NativeWind token → className 映射表**、与 PRD 的偏差 | 写第一行 UI 代码之前；改配色/字号之前；review 页面时 |
 | [SCREENS.md](./SCREENS.md) | 页面规格 P1–P7：分区布局、组件与变体、四态（加载/空/错误/离线）、交互与转场、Android 与 iOS 差异 | 实现某一页之前；联调双端差异时 |
 | [COMPONENTS.md](./COMPONENTS.md) | 组件规格：每个组件的 API、结构、variants、状态机、无障碍、双端差异、禁止项 | 实现/复用一个组件之前 |
+| [mockups/](./mockups/README.md) | **设计图**（9 张 PNG，390×844 真尺寸，含明暗两套与四态板） | 想先看效果、评审视觉时 |
 
-**推荐阅读顺序**：SPEC §0（结论）→ SPEC §2.1（颜色 token）→ SPEC §11.1（className 映射）→ SCREENS 对应页 → COMPONENTS 对应组件。
+**推荐阅读顺序**：SPEC §0（结论）→ SPEC §2.1（颜色 token）→ SPEC §11.1（className 映射）→ SCREENS 对应页 → COMPONENTS 对应组件。只想看效果：直接开 [mockups/](./mockups/README.md)。
 
 ## 与任务清单的对应
 

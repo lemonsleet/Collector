@@ -631,7 +631,7 @@ interface KeyInputProps {
 
 - 容器 `flex-row items-center h-11 rounded-md bg-surface border`，`px-3`。
 - 左侧：输入框 `flex-1 text-body`，`secureTextEntry={!revealed}`，`autoCapitalize="none"` `autoCorrect={false}` `spellCheck={false}`。
-- 右侧：「显示 / 隐藏」文字按钮（`text-meta text-accent`，44 点击区）。
+- 右侧：「显示 / 隐藏」切换用 `eye` 图标 20（44 点击区），`accessibilityLabel` 随状态在「显示密钥 / 隐藏密钥」之间切换。
 - 显形 **5 秒后自动切回密文**（防止明文长时间停留）。
 - `state='error'` 时 `border-danger` + 下方 `text-meta text-danger` 一行。
 

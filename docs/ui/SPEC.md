@@ -234,6 +234,7 @@ NativeWind v4 在原生端对 `shadow-*` 的支持有限（Android 只认 `eleva
 | `chevron-right` | SettingsRow | 20 | 可进入 |
 | `chevron-down` | 整理进度 / 展开 | 20 | 展开折叠 |
 | `check` | 自检通过 | 16 | 成功 |
+| `eye` | P7 Key 显形切换 | 20 | 显示 / 隐藏密钥 |
 | `warning` | ConfidenceBadge | 12 | ⚠️ 的矢量替代；也可直接用 ⚠️ 字符（PRD 文案如此写） |
 
 **规则**
