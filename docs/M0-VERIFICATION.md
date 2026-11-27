@@ -272,3 +272,22 @@ M0 的 ④ 只在桌面 Python SQLite 上测过。阶段 5 装上 expo-sqlite �
 3. 灌库 18 ms/条偏慢（含两次查询往返）；批量导入时应改用事务批写，不要逐条 run。这条要写进阶段 6 的实现要求。
 
 > 验证方式：探针 App 内置 `runDbSelfTest()`，结果打到 logcat（`[DB_SELFTEST]`），不依赖界面，屏幕锁屏也能读。
+
+## 10. V3 实测：B站 收藏夹链路是否需要 WBI 签名（2026-11-27）
+
+扫码登录后（只读，不写回平台），用真实账号跑了三步：
+
+| 步骤 | 结果 |
+|---|---|
+| `x/web-interface/nav` | HTTP 200，`code=0`，`isLogin=true` |
+| `x/v3/fav/folder/created/list-all?up_mid=<mid>` | HTTP 200，**`code=0`**，返回 2 个收藏夹 |
+| `x/v3/fav/resource/list?media_id=<id>&pn=1..3&ps=20`（**故意不带 `w_rid`/`wts`**） | 3 页全部 **`code=0`**，每页 19–20 条，`has_more=true` |
+
+**结论**：
+
+1. **B站 收藏夹接口当前不需要 WBI 签名**，普通 Cookie（SESSDATA）即可读取。
+2. 因此 **D13「WBI 是否触碰签名逆向红线」暂时关闭**：V1 不实现签名，不碰红线。
+3. 仍需保留的实现要点：串行 + 1.5–2 s 间隔（M0 已实测 412 风险）、`data` 为 `null` 时区分「未登录」、`has_more` 驱动分页、失败清单。
+
+> 复现脚本：`tools/m0/bili_v3.py`（扫码登录，凭据只落 `_secrets`，不打印）与 `tools/m0/bili_v3b.py`（只读探测）。
+> 账号 mid 与收藏夹内容属个人数据，未写入任何文档与仓库。
