@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+
+import * as core from "./index";
+import { createFakeHttp } from "./testing/fakeHttp";
+
+describe("public API surface (stage 6 A slice)", () => {
+  it("exports canonicalization, IDN decoding and parser registry", () => {
+    expect(typeof core.canonicalizeUrl).toBe("function");
+    expect(typeof core.decodeHostname).toBe("function");
+    expect(typeof core.extractBilibiliBvid).toBe("function");
+    expect(typeof core.extractYoutubeVideoId).toBe("function");
+    expect(typeof core.createParserRegistry).toBe("function");
+    expect(typeof core.BilibiliParser).toBe("function");
+    expect(typeof core.YoutubeParser).toBe("function");
+    expect(typeof core.WebParser).toBe("function");
+    expect(typeof core.ImageParser).toBe("function");
+  });
+
+  it("exports the share-text helpers", () => {
+    expect(typeof core.extractUrlFromShareText).toBe("function");
+    expect(typeof core.deriveTitleFromShareText).toBe("function");
+    expect(core.MAX_SHARE_TITLE_CHARS).toBe(120);
+  });
+
+  it("works end to end through the barrel: share text -> canonical", async () => {
+    const http = createFakeHttp(() => ({
+      status: 302,
+      headers: { location: "https://www.bilibili.com/video/BV1xx411c7mD?vd_source=abc" },
+    }));
+
+    const url = core.extractUrlFromShareText("字节拿大结果，你拿大红果 https://b23.tv/ToLLZTE");
+    expect(url).toBe("https://b23.tv/ToLLZTE");
+
+    const canonical = await core.canonicalizeUrl(url ?? "", { http });
+    expect(canonical).toEqual({
+      canonical: "https://www.bilibili.com/video/BV1xx411c7mD",
+      platform: "bilibili",
+      sourceItemId: "BV1xx411c7mD",
+    });
+    expect(core.deriveTitleFromShareText("字节拿大结果，你拿大红果 https://b23.tv/ToLLZTE")).toBe(
+      "字节拿大结果，你拿大红果",
+    );
+  });
+});

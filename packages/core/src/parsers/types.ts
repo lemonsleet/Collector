@@ -14,6 +14,11 @@ export interface HttpResponse {
   readonly status: number;
   /** Header names are lower-cased by the injected implementation. */
   readonly headers: Readonly<Record<string, string>>;
+  /**
+   * Final URL after redirects, when the transport exposes it (RN fetch does).
+   * Used for short-link expansion; optional so simple transports stay valid.
+   */
+  readonly url?: string;
   text(): Promise<string>;
   json<T = unknown>(): Promise<T>;
 }
