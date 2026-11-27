@@ -1,4 +1,4 @@
-import type { Platform } from "@collector/core";
+import type { Platform, Snippet } from "@collector/core";
 import { Image, Pressable, Text, useColorScheme, View } from "react-native";
 
 import { relativeTime } from "../format";
@@ -15,6 +15,12 @@ interface ItemCardProps {
   readonly domain?: string;
   readonly coverUrl?: string | null;
   readonly summary?: string | null;
+  /**
+   * Search hit context (P3). When present it replaces the summary slot and the
+   * match is highlighted; the UI decides the style because core only splits the
+   * text into before / match / after.
+   */
+  readonly snippet?: Snippet | null;
   readonly platform: Platform;
   readonly savedAt: number;
   readonly onPress: () => void;
@@ -41,6 +47,7 @@ export function ItemCard({
   domain,
   coverUrl,
   summary,
+  snippet,
   platform,
   savedAt,
   onPress,
@@ -50,13 +57,20 @@ export function ItemCard({
   const dark = useColorScheme() === "dark";
   const pill = pillFor(state);
   const showCover = coverUrl !== null && coverUrl !== undefined && coverUrl.length > 0;
-  const coverIsPlaceholder = state === "enriching_placeholder" || state === "title_only" || !showCover;
+  const coverIsPlaceholder =
+    state === "enriching_placeholder" || state === "title_only" || !showCover;
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={
-        title + "，" + platformLabel(platform) + "，" + relativeTime(savedAt) + "，" + statePhrase(state)
+        title +
+        "，" +
+        platformLabel(platform) +
+        "，" +
+        relativeTime(savedAt) +
+        "，" +
+        statePhrase(state)
       }
       onPress={onPress}
       style={[{ minHeight: layout.cardHeight }, elevationFor("card", dark)]}
@@ -97,7 +111,12 @@ export function ItemCard({
         </View>
 
         <View style={{ height: 48 }} className="justify-center">
-          <SummaryArea state={state} summary={summary} onConfigureAi={onConfigureAi} />
+          <SummaryArea
+            state={state}
+            summary={summary}
+            snippet={snippet}
+            onConfigureAi={onConfigureAi}
+          />
         </View>
 
         <View style={{ height: 20 }} className="flex-row items-center">
@@ -116,12 +135,24 @@ export function ItemCard({
 function SummaryArea({
   state,
   summary,
+  snippet,
   onConfigureAi,
 }: {
   readonly state: ItemCardState;
   readonly summary?: string | null;
+  readonly snippet?: Snippet | null;
   readonly onConfigureAi?: () => void;
 }) {
+  if (snippet !== undefined && snippet !== null) {
+    return (
+      <Text className="text-body text-ink-muted" numberOfLines={2}>
+        {snippet.before}
+        <Text className="bg-accent-soft font-semibold text-ink underline">{snippet.match}</Text>
+        {snippet.after}
+      </Text>
+    );
+  }
+
   if (state === "enriching_placeholder") {
     return (
       <View accessible={false}>

@@ -8,7 +8,17 @@ export {
 } from "./columns";
 
 export type { SearchMode, SearchQuery, SearchTextRoute } from "./query";
-export { buildSearchQuery } from "./query";
+export {
+  LIKE_ESCAPE_CHAR,
+  MAX_SEARCH_CHARS,
+  buildFtsExpression,
+  buildLikePattern,
+  buildSearchQuery,
+  normalizeSearchText,
+} from "./query";
 
 export type { SearchHit } from "./rank";
 export { rankResults } from "./rank";
+
+export type { Snippet } from "./snippet";
+export { SNIPPET_RADIUS, buildSnippet } from "./snippet";

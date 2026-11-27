@@ -9,6 +9,7 @@ export { OfflineBanner } from "./OfflineBanner";
 export { PlatformChip } from "./PlatformChip";
 export { PulsingDots } from "./PulsingDots";
 export { SearchBar } from "./SearchBar";
+export { SearchInput } from "./SearchInput";
 export { SectionHeader } from "./SectionHeader";
 export { SkeletonCard } from "./SkeletonCard";
 export { StatusPill } from "./StatusPill";

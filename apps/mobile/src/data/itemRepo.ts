@@ -1,11 +1,17 @@
-import type {
-  CategoryL1,
-  ContentType,
-  Item,
-  ItemOrigin,
-  ItemStatus,
-  Platform,
-  SummarySource,
+import {
+  buildSearchQuery,
+  buildSnippet,
+  rankResults,
+  SNIPPET_RADIUS,
+  type CategoryL1,
+  type ContentType,
+  type Item,
+  type ItemOrigin,
+  type ItemStatus,
+  type Platform,
+  type SearchColumn,
+  type SearchHit,
+  type SummarySource,
 } from "@collector/core";
 import type { SQLiteDatabase } from "expo-sqlite";
 
@@ -32,11 +38,82 @@ import { uuidv7 } from "./id";
  * Every method that touches title/summary/notes/body_text calls syncFts().
  */
 
-const SELECT_COLUMNS =
-  "id, platform, source_item_id, url_canonical, url_raw, content_type, title, " +
-  "author_name, cover_url, cover_path, published_at, duration_sec, body_text, " +
-  "summary, summary_source, notes, category_l1, category_l2_id, origin, status, " +
-  "saved_at, updated_at, deleted_at, dedupe_hash";
+const ITEM_COLUMNS = [
+  "id",
+  "platform",
+  "source_item_id",
+  "url_canonical",
+  "url_raw",
+  "content_type",
+  "title",
+  "author_name",
+  "cover_url",
+  "cover_path",
+  "published_at",
+  "duration_sec",
+  "body_text",
+  "summary",
+  "summary_source",
+  "notes",
+  "category_l1",
+  "category_l2_id",
+  "origin",
+  "status",
+  "saved_at",
+  "updated_at",
+  "deleted_at",
+  "dedupe_hash",
+] as const;
+
+const SELECT_COLUMNS = ITEM_COLUMNS.join(", ");
+
+/** Same list, qualified for the two-table search join (title/summary exist on both). */
+const SELECT_COLUMNS_QUALIFIED = ITEM_COLUMNS.map((column) => "i." + column).join(", ");
+
+/**
+ * LIKE fallback (1-2 code points). Only three columns are scanned, and the
+ * matched_field CASE follows the ranking weight so the first hit is the one the
+ * result is ranked by: summary > notes > title.
+ */
+const SEARCH_LIKE_SQL =
+  "SELECT " +
+  SELECT_COLUMNS_QUALIFIED +
+  ", CASE" +
+  " WHEN i.summary LIKE ? ESCAPE '\\' THEN 'summary'" +
+  " WHEN i.notes LIKE ? ESCAPE '\\' THEN 'notes'" +
+  " ELSE 'title' END AS matched_field" +
+  " FROM items i" +
+  " WHERE i.deleted_at IS NULL AND (" +
+  "i.title LIKE ? ESCAPE '\\' OR" +
+  " i.summary LIKE ? ESCAPE '\\' OR" +
+  " i.notes LIKE ? ESCAPE '\\')" +
+  " ORDER BY i.saved_at DESC, i.id DESC LIMIT ?;";
+
+/**
+ * FTS5 path (>= 3 code points). items_fts.rowid is written from items.rowid by
+ * syncFts(), so the join is on the implicit rowid -- never on item text.
+ *
+ * matched_field comes from the FTS engine itself: highlight() wraps hits with
+ * the sentinel pair char(1)/char(2) (control characters cannot occur in a
+ * title), so instr() tells which column actually holds the hit. Empty markers
+ * would NOT work -- highlight() returns the column text for every column of a
+ * matching row, never NULL, which would misreport every hit as the first CASE
+ * branch.
+ *
+ * bm25() only picks the candidate window (LIMIT); the final order is
+ * rankResults() in the application layer.
+ */
+const SEARCH_FTS_SQL =
+  "SELECT " +
+  SELECT_COLUMNS_QUALIFIED +
+  ", CASE" +
+  " WHEN instr(highlight(items_fts, 1, char(1), char(2)), char(1)) > 0 THEN 'summary'" +
+  " WHEN instr(highlight(items_fts, 3, char(1), char(2)), char(1)) > 0 THEN 'body_text'" +
+  " WHEN instr(highlight(items_fts, 2, char(1), char(2)), char(1)) > 0 THEN 'notes'" +
+  " ELSE 'title' END AS matched_field" +
+  " FROM items_fts JOIN items i ON i.rowid = items_fts.rowid" +
+  " WHERE items_fts MATCH ? AND i.deleted_at IS NULL" +
+  " ORDER BY bm25(items_fts) ASC LIMIT ?;";
 
 interface ItemRow {
   id: string;
@@ -115,6 +192,21 @@ export interface FeedCounts {
   readonly total: number;
   readonly pending: number;
   readonly failed: number;
+}
+
+/**
+ * One search hit (ARCHITECTURE §9.2): the item, the field that matched, and a
+ * display-ready context window around the hit. The UI re-splits `snippet` with
+ * core's buildSnippet() to style the match, so no markup crosses this boundary.
+ */
+export interface SearchResult {
+  readonly item: Item;
+  readonly matchedField: SearchColumn;
+  readonly snippet: string;
+}
+
+interface SearchRow extends ItemRow {
+  matched_field: string | null;
 }
 
 function mapRow(row: ItemRow): Item {
@@ -229,7 +321,8 @@ export async function insertNew(input: NewItemInput): Promise<InsertNewResult> {
 
     if (input.sourceItemId !== null && input.sourceItemId !== undefined) {
       const bySource = await db.getFirstAsync<ItemRow>(
-        "SELECT " + SELECT_COLUMNS +
+        "SELECT " +
+          SELECT_COLUMNS +
           " FROM items WHERE platform = ? AND source_item_id = ? LIMIT 1;",
         input.platform,
         input.sourceItemId,
@@ -325,12 +418,16 @@ export async function listRecent(limit = 50, cursor?: string | null): Promise<It
   const rows =
     decoded === null
       ? await db.getAllAsync<ItemRow>(
-          "SELECT " + SELECT_COLUMNS + " FROM items WHERE deleted_at IS NULL " +
+          "SELECT " +
+            SELECT_COLUMNS +
+            " FROM items WHERE deleted_at IS NULL " +
             "ORDER BY saved_at DESC, id DESC LIMIT ?;",
           safeLimit,
         )
       : await db.getAllAsync<ItemRow>(
-          "SELECT " + SELECT_COLUMNS + " FROM items WHERE deleted_at IS NULL " +
+          "SELECT " +
+            SELECT_COLUMNS +
+            " FROM items WHERE deleted_at IS NULL " +
             "AND (saved_at < ? OR (saved_at = ? AND id < ?)) " +
             "ORDER BY saved_at DESC, id DESC LIMIT ?;",
           decoded.savedAt,
@@ -342,8 +439,95 @@ export async function listRecent(limit = 50, cursor?: string | null): Promise<It
   return rows.map(mapRow);
 }
 
-export function encodeCursor(item: Item): string {
-  return item.savedAt + ":" + item.id;
+/**
+ * Full-text search over local data only (ARCHITECTURE §3.3, PRD §7.4).
+ *
+ * The length decision happens here, never in the UI: 1-2 code points go to LIKE
+ * over title/summary/notes, >= 3 go to items_fts MATCH. Empty or whitespace-only
+ * input is not a search and returns [] (the UI shows recent items instead).
+ *
+ * Both paths filter deleted_at, return at most `limit` candidates, and hand the
+ * same {matchedField, savedAt} shape to core's rankResults(), so bm25 and LIKE
+ * scores are never compared with each other.
+ */
+export async function search(text: string, limit = 50): Promise<SearchResult[]> {
+  const route = buildSearchQuery(text);
+  if (route === null) {
+    return [];
+  }
+
+  const db = await getDatabase();
+  const safeLimit = Math.max(1, Math.min(200, Math.trunc(limit)));
+
+  let rows: SearchRow[];
+  if (route.mode === "like") {
+    if (route.likePattern === null) {
+      return [];
+    }
+    const pattern = route.likePattern;
+    rows = await db.getAllAsync<SearchRow>(
+      SEARCH_LIKE_SQL,
+      pattern,
+      pattern,
+      pattern,
+      pattern,
+      pattern,
+      safeLimit,
+    );
+  } else {
+    if (route.matchExpression === null) {
+      return [];
+    }
+    rows = await db.getAllAsync<SearchRow>(SEARCH_FTS_SQL, route.matchExpression, safeLimit);
+  }
+
+  const hits: Array<SearchHit & { readonly item: Item }> = [];
+  for (const row of rows) {
+    const matchedField = toSearchColumn(row.matched_field);
+    if (matchedField === null) {
+      continue;
+    }
+    const item = mapRow(row);
+    const window = buildSnippet(fieldText(item, matchedField), route.text, SNIPPET_RADIUS);
+    hits.push({
+      itemId: item.id,
+      matchedField,
+      snippet: window.before + window.match + window.after,
+      savedAt: item.savedAt,
+      item,
+    });
+  }
+
+  return rankResults(hits).map(({ item, matchedField, snippet }) => ({
+    item,
+    matchedField,
+    snippet,
+  }));
+}
+
+function toSearchColumn(value: string | null): SearchColumn | null {
+  switch (value) {
+    case "title":
+    case "summary":
+    case "notes":
+    case "body_text":
+      return value;
+    default:
+      return null;
+  }
+}
+
+function fieldText(item: Item, field: SearchColumn): string {
+  switch (field) {
+    case "title":
+      return item.title ?? "";
+    case "summary":
+      return item.summary ?? "";
+    case "notes":
+      return item.notes ?? "";
+    case "body_text":
+      return item.bodyText ?? "";
+  }
 }
 
 function decodeCursor(cursor?: string | null): { savedAt: number; id: string } | null {
@@ -385,8 +569,7 @@ export async function updateMeta(id: string, patch: ItemMetaPatch): Promise<Item
     durationSec: patch.durationSec !== undefined ? patch.durationSec : current.duration_sec,
     bodyText: patch.bodyText !== undefined ? patch.bodyText : current.body_text,
     summary: patch.summary !== undefined ? patch.summary : current.summary,
-    summarySource:
-      patch.summarySource !== undefined ? patch.summarySource : current.summary_source,
+    summarySource: patch.summarySource !== undefined ? patch.summarySource : current.summary_source,
     status: patch.status !== undefined ? patch.status : current.status,
   };
 
@@ -480,7 +663,8 @@ export async function getFeedCounts(): Promise<FeedCounts> {
 export async function findVisibleByCanonical(urlCanonical: string): Promise<Item | null> {
   const db = await getDatabase();
   const row = await db.getFirstAsync<ItemRow>(
-    "SELECT " + SELECT_COLUMNS +
+    "SELECT " +
+      SELECT_COLUMNS +
       " FROM items WHERE url_canonical = ? AND deleted_at IS NULL LIMIT 1;",
     urlCanonical,
   );
