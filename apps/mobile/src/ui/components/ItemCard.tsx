@@ -1,6 +1,7 @@
 import type { Platform, Snippet } from "@collector/core";
 import { Image, Pressable, Text, View } from "react-native";
 
+import { t } from "../../i18n/copy";
 import { usePlatformStore } from "../../state/platformStore";
 import { relativeTime } from "../format";
 import { platformLabel, statePhrase, type ItemCardState } from "../itemView";
@@ -28,7 +29,7 @@ interface ItemCardProps {
   readonly savedAt: number;
   /**
    * Source metadata says the item is gone (Bilibili attr != 0). Rendered as a
-   * neutral 已失效 badge; the card is otherwise unchanged because the record is
+   * neutral invalid badge; the card is otherwise unchanged because the record is
    * still the user's (PRODUCT: mark, do not clean up).
    */
   readonly invalid?: boolean;
@@ -46,7 +47,8 @@ interface ItemCardProps {
  * Status pill per card state.
  *
  * "unorganized" deliberately has no pill: the summary slot already says
- * 未整理 next to the 配置 AI action, and rendering both was a visible duplicate.
+ * unorganized next to the configure-AI action, and rendering both was a visible
+ * duplicate.
  */
 function pillFor(state: ItemCardState): StatusPillState | null {
   if (state === "enriching_placeholder" || state === "enriching_titled") {
@@ -86,16 +88,13 @@ export function ItemCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={
-        title +
-        "，" +
-        label +
-        "，" +
-        relativeTime(savedAt) +
-        "，" +
-        statePhrase(state) +
-        (invalid ? "，已失效" : "")
-      }
+      accessibilityLabel={t.item.a11y(
+        title,
+        label,
+        relativeTime(savedAt),
+        statePhrase(state),
+        invalid,
+      )}
       onPress={onPress}
       onLongPress={onLongPress}
       style={[{ minHeight: layout.cardHeight }, elevationFor("card", dark)]}
@@ -152,11 +151,11 @@ export function ItemCard({
           <View className="flex-1" />
           {/*
            * One trailing slot, not two: the card column is ~188 pt wide and a
-           * platform chip + time already fill half of it, so 已失效 and the pill
-           * together would overflow on a 360 pt screen. The invalid marker wins
-           * because it is the state the user asked to see; nothing is lost,
-           * since the summary area already spells out 正在生成摘要 / 无法获取 ·
-           * 重试 for exactly the two states that have a pill.
+           * platform chip + time already fill half of it, so the invalid badge
+           * and the pill together would overflow on a 360 pt screen. The invalid
+           * marker wins because it is the state the user asked to see; nothing
+           * is lost, since the summary area already spells out the pending and
+           * failed phrases for exactly the two states that have a pill.
            */}
           {invalid ? <InvalidBadge /> : pill !== null ? <StatusPill state={pill} /> : null}
         </View>
@@ -198,7 +197,7 @@ function SummaryArea({
   if (state === "enriching_titled") {
     return (
       <View className="flex-row items-center">
-        <Text className="text-body text-ink-subtle">正在生成摘要</Text>
+        <Text className="text-body text-ink-subtle">{t.item.summaryPending}</Text>
         <PulsingDots />
       </View>
     );
@@ -207,7 +206,7 @@ function SummaryArea({
   if (state === "title_only") {
     return (
       <Text className="text-meta text-ink-muted" numberOfLines={1}>
-        无法获取 · 重试
+        {t.item.summaryFailedRetry}
       </Text>
     );
   }
@@ -215,7 +214,7 @@ function SummaryArea({
   if (state === "unorganized") {
     return (
       <View className="flex-row items-center">
-        <Text className="text-body text-ink-subtle">未整理</Text>
+        <Text className="text-body text-ink-subtle">{t.item.stateUnorganized}</Text>
         {onConfigureAi !== undefined ? (
           <Pressable
             accessibilityRole="button"
@@ -226,7 +225,7 @@ function SummaryArea({
             }}
             className="ml-2 active:opacity-70"
           >
-            <Text className="text-label text-accent">配置 AI</Text>
+            <Text className="text-label text-accent">{t.item.configureAi}</Text>
           </Pressable>
         ) : null}
       </View>

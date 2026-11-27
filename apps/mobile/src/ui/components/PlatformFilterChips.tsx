@@ -49,7 +49,7 @@ export function PlatformFilterChips({ defs, selected, onSelect }: PlatformFilter
         paddingBottom: 4,
         gap: 8,
       }}
-      accessibilityLabel="平台筛选"
+      accessibilityLabel={t.feed.platformFilterA11y}
     >
       {items.map((item) => {
         const active = item.id === selected;

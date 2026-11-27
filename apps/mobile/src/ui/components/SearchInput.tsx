@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, TextInput, View } from "react-native";
 
+import { t } from "../../i18n/copy";
 import { useColors } from "../useColors";
 
 interface SearchInputProps {
@@ -30,21 +31,21 @@ export function SearchInput({
         value={value}
         onChangeText={onChangeText}
         onSubmitEditing={onSubmit}
-        placeholder="搜索标题、摘要、备注"
+        placeholder={t.feed.searchPlaceholder}
         placeholderTextColor={colors.inkSubtle}
         autoFocus={autoFocus}
         returnKeyType="search"
         autoCapitalize="none"
         autoCorrect={false}
         spellCheck={false}
-        accessibilityLabel="搜索关键词"
+        accessibilityLabel={t.feed.searchKeywordA11y}
         className="ml-2 flex-1 text-body text-ink"
         style={{ minHeight: 44, paddingVertical: 0, textAlignVertical: "center" }}
       />
       {value.length > 0 ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="清除搜索词"
+          accessibilityLabel={t.feed.clearSearchA11y}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           onPress={onClear}
           className="ml-1 h-11 w-11 items-center justify-center active:opacity-70"

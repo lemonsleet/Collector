@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, Text, View } from "react-native";
 
+import { t } from "../../i18n/copy";
 import { useColors } from "../useColors";
 
 interface SearchBarProps {
@@ -12,13 +13,11 @@ interface SearchBarProps {
   readonly className?: string;
 }
 
-export function SearchBar({
-  onActivate,
-  placeholder = "搜索标题、摘要、备注",
-  value,
-  className,
-}: SearchBarProps) {
+export function SearchBar({ onActivate, placeholder, value, className }: SearchBarProps) {
   const colors = useColors();
+  // Resolved here, not as a default parameter: a default would freeze the copy
+  // of whichever locale was active at module load.
+  const shownPlaceholder = placeholder ?? t.feed.searchPlaceholder;
   const keptQuery = value !== undefined && value.length > 0 ? value : null;
 
   const content = (
@@ -30,7 +29,7 @@ export function SearchBar({
         </Text>
       ) : (
         <Text className="ml-2 flex-1 text-body text-ink-subtle" numberOfLines={1}>
-          {placeholder}
+          {shownPlaceholder}
         </Text>
       )}
     </>
@@ -43,7 +42,7 @@ export function SearchBar({
       <View
         className={barClass}
         accessibilityRole="search"
-        accessibilityLabel="搜索"
+        accessibilityLabel={t.feed.searchA11y}
         accessibilityState={{ disabled: true }}
       >
         {content}
@@ -56,8 +55,10 @@ export function SearchBar({
       className={barClass + " active:opacity-70"}
       onPress={onActivate}
       accessibilityRole="button"
-      accessibilityLabel={keptQuery === null ? "搜索" : "搜索：" + keptQuery}
-      accessibilityHint="搜索标题、摘要和备注"
+      accessibilityLabel={
+        keptQuery === null ? t.feed.searchA11y : t.feed.searchWithQuery(keptQuery)
+      }
+      accessibilityHint={t.feed.searchHint}
     >
       {content}
     </Pressable>

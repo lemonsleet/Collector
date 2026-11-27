@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { t } from "../../i18n/copy";
 import { useColors } from "../useColors";
 import { Button } from "./Button";
 
@@ -49,7 +50,7 @@ export function ErrorState({
               onPress={retry.onPress}
               className="mt-2 self-start active:opacity-70"
             >
-              <Text className="text-label text-danger">{retry.label ?? "重试"}</Text>
+              <Text className="text-label text-danger">{retry.label ?? t.common.retry}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -66,7 +67,7 @@ export function ErrorState({
 
       {retry !== undefined ? (
         <Button
-          label={retry.label ?? "重试"}
+          label={retry.label ?? t.common.retry}
           onPress={retry.onPress}
           variant="primary"
           className="mt-6 min-w-[160px]"
@@ -92,7 +93,7 @@ export function ErrorState({
           onPress={() => setExpanded((value) => !value)}
           className="mt-6 active:opacity-70"
         >
-          <Text className="text-meta text-ink-subtle">详细信息</Text>
+          <Text className="text-meta text-ink-subtle">{t.errors.details}</Text>
         </Pressable>
       ) : null}
 

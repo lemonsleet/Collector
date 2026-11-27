@@ -2,6 +2,8 @@ import { encodeQr } from "@collector/core";
 import { memo, useMemo } from "react";
 import { Text, View } from "react-native";
 
+import { t } from "../../i18n/copy";
+
 /** Four light modules on every side, per ISO 18004 quiet-zone rule. */
 const QUIET_MODULES = 4;
 
@@ -38,7 +40,10 @@ function rowRuns(row: readonly boolean[]): Run[] {
   return runs;
 }
 
-const QrCodeView = memo(function QrCodeView({ value, size = 240, label = "二维码" }: QrCodeProps) {
+const QrCodeView = memo(function QrCodeView({ value, size = 240, label }: QrCodeProps) {
+  // Read from copy at render time: a default parameter would capture the locale
+  // once, at module load.
+  const resolvedLabel = label ?? t.common.qrCode;
   const code = useMemo(() => {
     try {
       return encodeQr(value);
@@ -53,7 +58,7 @@ const QrCodeView = memo(function QrCodeView({ value, size = 240, label = "二维
         className="items-center justify-center rounded-md border border-line bg-surface p-4"
         style={{ width: size, height: size }}
       >
-        <Text className="text-meta text-ink-subtle">二维码生成失败，请刷新重试</Text>
+        <Text className="text-meta text-ink-subtle">{t.common.qrCodeFailed}</Text>
       </View>
     );
   }
@@ -66,7 +71,7 @@ const QrCodeView = memo(function QrCodeView({ value, size = 240, label = "二维
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={label}
+      accessibilityLabel={resolvedLabel}
       style={{
         width: side,
         height: side,

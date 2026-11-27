@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, Text, View } from "react-native";
 
+import { t } from "../../i18n/copy";
 import { useColors } from "../useColors";
 
 interface OfflineBannerAction {
@@ -49,7 +50,7 @@ export function OfflineBanner({
         {onDismiss !== undefined ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="关闭提示"
+            accessibilityLabel={t.common.dismissA11y}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             onPress={onDismiss}
             className="ml-1 h-11 w-11 items-center justify-center active:opacity-70"
@@ -80,7 +81,7 @@ export function OfflineBanner({
         {onToggleExpand !== undefined ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={expanded ? "收起整理进度" : "展开整理进度"}
+            accessibilityLabel={expanded ? t.feed.collapseJobs : t.feed.expandJobs}
             accessibilityState={{ expanded }}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             onPress={onToggleExpand}

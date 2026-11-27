@@ -3,6 +3,7 @@ import { useShareIntentContext } from "expo-share-intent";
 import { useCallback, useEffect, useRef } from "react";
 
 import { ingest } from "../data/ingest";
+import { t } from "../i18n/copy";
 import { toSharePayload, type SharePayload } from "../platform/shareIntent";
 import { error, success, warning } from "./haptics";
 import { useToast } from "./toast";
@@ -33,29 +34,29 @@ export function ShareIntentBridge() {
           warning();
           show({
             kind: "already",
-            text: "已在收藏里",
-            actionLabel: "查看",
+            text: t.save.alreadySaved,
+            actionLabel: t.common.viewItem,
             onAction: () => openItem(result.item.id),
           });
         } else if (result.savedAsNote) {
           show({
             kind: "saved",
-            text: "未识别链接，已按笔记保存",
-            actionLabel: "查看",
+            text: t.save.savedAsNote,
+            actionLabel: t.common.viewItem,
             onAction: () => openItem(result.item.id),
           });
         } else if (payload.ignoredFiles > 0) {
           show({
             kind: "saved",
-            text: "已保存第一张，其余未保存",
-            actionLabel: "查看",
+            text: t.save.savedFirstImage,
+            actionLabel: t.common.viewItem,
             onAction: () => openItem(result.item.id),
           });
         } else {
           show({
             kind: "saved",
-            text: "已保存",
-            actionLabel: "查看",
+            text: t.save.saved,
+            actionLabel: t.common.viewItem,
             onAction: () => openItem(result.item.id),
           });
         }
@@ -66,8 +67,8 @@ export function ShareIntentBridge() {
         error();
         show({
           kind: "failed",
-          text: "没存上",
-          actionLabel: "重试",
+          text: t.save.saveFailedShort,
+          actionLabel: t.common.retry,
           onAction: () => {
             void run(payload);
           },
@@ -91,7 +92,7 @@ export function ShareIntentBridge() {
       resetShareIntent();
       if ((shareIntent.files?.length ?? 0) > 0) {
         error();
-        show({ kind: "failed", text: "这个文件存不了" });
+        show({ kind: "failed", text: t.save.fileUnsupported });
       }
       return;
     }

@@ -9,7 +9,7 @@ export type SettingsRowVariant = "nav" | "value" | "toggle" | "action" | "select
 interface SettingsRowProps {
   readonly variant: SettingsRowVariant;
   readonly label: string;
-  /** Right-side value; a status such as 未配置 is also announced in the label. */
+  /** Right-side value; a status such as "not configured" is also announced in the label. */
   readonly value?: string;
   readonly description?: string;
   readonly leadingIcon?: ReactNode;

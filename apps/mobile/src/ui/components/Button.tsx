@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text } from "react-native";
 
+import { t } from "../../i18n/copy";
 import { useColors } from "../useColors";
 
 type ButtonVariant = "primary" | "secondary" | "destructive";
@@ -65,7 +66,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
-      accessibilityLabel={loading ? label + "，处理中" : label}
+      accessibilityLabel={loading ? t.common.busyLabel(label) : label}
       disabled={isDisabled}
       onPress={onPress}
       className={

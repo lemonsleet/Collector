@@ -62,7 +62,7 @@ export function displayTitle(item: Item): string {
   if (isLocalOnlyPlatform(item.platform)) {
     return platformLabel(item.platform);
   }
-  return "无标题";
+  return t.common.untitled;
 }
 
 /** IDN-decoded, www-stripped host; empty for local note/image records. */
@@ -120,18 +120,23 @@ export function platformColor(
   return def === null ? null : def.color;
 }
 
+/**
+ * Screen-reader phrase for a card state (SPEC 9.1). The same three keys the
+ * StatusPill renders visually are reused here, so a card can never announce a
+ * state the pill does not show.
+ */
 export function statePhrase(state: ItemCardState): string {
   switch (state) {
     case "enriching_placeholder":
     case "enriching_titled":
-      return "整理中";
+      return t.item.stateEnriching;
     case "summary_high":
-      return "有摘要";
+      return t.item.stateSummaryHigh;
     case "summary_low":
-      return "AI 推测";
+      return t.item.stateSummaryLow;
     case "unorganized":
-      return "未整理";
+      return t.item.stateUnorganized;
     case "title_only":
-      return "无法获取";
+      return t.item.stateTitleOnly;
   }
 }

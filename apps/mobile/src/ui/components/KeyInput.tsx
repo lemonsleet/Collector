@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 
+import { t } from "../../i18n/copy";
 import { useColors } from "../useColors";
 
 /** After revealing the key the field hides itself again (COMPONENTS §13). */
@@ -55,7 +56,9 @@ export function KeyInput({
         value={value}
         onChangeText={onChangeText}
         secureTextEntry={!revealed}
-        placeholder={alreadyConfigured ? "已配置，如需更换请输入新 Key" : "粘贴 Key"}
+        placeholder={
+          alreadyConfigured ? t.detail.keyConfiguredPlaceholder : t.detail.keyPlaceholder
+        }
         placeholderTextColor={colors.inkSubtle}
         editable={!disabled}
         autoCapitalize="none"
@@ -66,8 +69,8 @@ export function KeyInput({
         importantForAutofill="no"
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        accessibilityLabel="API Key"
-        accessibilityHint="密钥只保存在这台手机的安全存储里"
+        accessibilityLabel={t.detail.keyA11y}
+        accessibilityHint={t.detail.keyHint}
         className={
           "flex-1 text-body " + (disabled ? "text-ink-disabled" : "text-ink")
         }
@@ -75,7 +78,7 @@ export function KeyInput({
       />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={revealed ? "隐藏密钥" : "显示密钥"}
+        accessibilityLabel={revealed ? t.detail.hideKeyA11y : t.detail.showKeyA11y}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         onPress={() => setRevealed((current) => !current)}
         className="ml-2 min-h-11 min-w-11 items-center justify-center active:opacity-70"

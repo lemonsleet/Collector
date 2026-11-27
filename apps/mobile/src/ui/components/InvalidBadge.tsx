@@ -10,7 +10,7 @@ interface InvalidBadgeProps {
 }
 
 /**
- * "已失效" marker for an item whose source says it is gone (Bilibili attr != 0).
+ * "Invalid" marker for an item whose source says it is gone (Bilibili attr != 0).
  *
  * Deliberately neutral: the item is still a valid record the user chose to keep,
  * so this is a provenance note, not an error. It therefore uses the same

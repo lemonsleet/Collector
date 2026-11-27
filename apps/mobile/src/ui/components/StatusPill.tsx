@@ -1,5 +1,7 @@
 import { Text, View } from "react-native";
 
+import { t } from "../../i18n/copy";
+
 export type StatusPillState = "enriching" | "unorganized" | "retry";
 
 interface StatusPillProps {
@@ -7,11 +9,16 @@ interface StatusPillProps {
   readonly className?: string;
 }
 
-const LABELS: Record<StatusPillState, string> = {
-  enriching: "整理中",
-  unorganized: "未整理",
-  retry: "无法获取",
-};
+/** Labels come from copy at render time; a module-level table would freeze the locale. */
+function labelFor(state: StatusPillState): string {
+  if (state === "enriching") {
+    return t.item.stateEnriching;
+  }
+  if (state === "unorganized") {
+    return t.item.stateUnorganized;
+  }
+  return t.item.stateTitleOnly;
+}
 
 export function StatusPill({ state, className }: StatusPillProps) {
   const tone =
@@ -24,7 +31,7 @@ export function StatusPill({ state, className }: StatusPillProps) {
       className={"items-center justify-center rounded-xs px-1.5 " + tone + " " + (className ?? "")}
     >
       <Text className={"text-caption " + (state === "retry" ? "text-danger" : "text-ink-subtle")} numberOfLines={1}>
-        {LABELS[state]}
+        {labelFor(state)}
       </Text>
     </View>
   );

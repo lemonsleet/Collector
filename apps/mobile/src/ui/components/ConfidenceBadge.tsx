@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, View } from "react-native";
 
+import { t } from "../../i18n/copy";
 import { useColors } from "../useColors";
 
 interface ConfidenceBadgeProps {
@@ -21,7 +22,7 @@ export function ConfidenceBadge({ size = "sm", className }: ConfidenceBadgeProps
         (className ?? "")
       }
       accessibilityRole="text"
-      accessibilityLabel="AI 推测，摘要依据不足"
+      accessibilityLabel={t.item.confidenceLowA11y}
     >
       <Ionicons name="warning" size={12} color={colors.warn} accessible={false} />
       <Text
@@ -29,7 +30,7 @@ export function ConfidenceBadge({ size = "sm", className }: ConfidenceBadgeProps
         numberOfLines={1}
         maxFontSizeMultiplier={1.3}
       >
-        AI 推测
+        {t.item.stateSummaryLow}
       </Text>
     </View>
   );

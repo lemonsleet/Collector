@@ -4,7 +4,7 @@ import { Animated, View } from "react-native";
 import { useColors } from "../useColors";
 import { useReduceMotion } from "../useReduceMotion";
 
-/** "正在生成摘要" three-dot pulse; static under Reduce Motion (SPEC 7). */
+/** Three-dot pulse that follows "generating summary"; static under Reduce Motion (SPEC 7). */
 export function PulsingDots() {
   const reduceMotion = useReduceMotion();
   const colors = useColors();

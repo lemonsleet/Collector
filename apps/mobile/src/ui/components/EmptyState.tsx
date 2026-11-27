@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { t } from "../../i18n/copy";
 import { Button } from "./Button";
 
 export interface EmptyAction {
@@ -29,7 +30,7 @@ export function EmptyState({
   return (
     <View
       className="flex-1 items-center justify-center px-5 py-8"
-      accessibilityLabel={variant === "feed" ? "收藏为空" : "没有搜索结果"}
+      accessibilityLabel={variant === "feed" ? t.feed.emptyA11y : t.feed.emptySearchA11y}
     >
       <Text className="text-center text-heading text-ink" accessibilityRole="header">
         {title}

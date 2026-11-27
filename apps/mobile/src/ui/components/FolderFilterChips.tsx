@@ -16,7 +16,7 @@ interface FolderFilterChipsProps {
 /**
  * Second filter row under the platform chips (PRODUCT-REVIEW §8): "all" plus one
  * chip per user category with its item count, then a create affordance. With no
- * categories yet the row is only "＋ 新建", so an empty library never shows a
+ * categories yet the row is only the create chip, so an empty library never shows a
  * filter that can do nothing.
  *
  * Platform and folder are independent axes and combine with AND in SQL; this

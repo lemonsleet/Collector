@@ -17,7 +17,17 @@
  * counterpart breaks `npm run typecheck` — that is the sync guard.
  */
 
+import { getLocales } from "expo-localization";
+
 export type Locale = "zh" | "en";
+
+/** Two-digit zero padding for the zh date format. */
+function pad2(value: number): string {
+  return value < 10 ? "0" + value : String(value);
+}
+
+/** Short month names for the en date format; not part of the Copy type. */
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"] as const;
 
 const zh = {
   common: {
@@ -33,6 +43,11 @@ const zh = {
     invalidOpenHint: "内容可能已删除，仍可尝试打开",
     invalidOpenToast: "内容可能已删除",
     readTotal: (count: number) => "共读取 " + String(count) + " 条",
+    untitled: "无标题",
+    qrCode: "二维码",
+    qrCodeFailed: "二维码生成失败，请刷新重试",
+    dismissA11y: "关闭提示",
+    busyLabel: (label: string) => label + "，处理中",
   },
   /**
    * Platform display names, keyed by registry id (ARCHITECTURE §3.6). A missing
@@ -59,6 +74,48 @@ const zh = {
     loadMoreFailed: "加载失败 · 重试",
     loadingMore: "正在加载更多",
     loadFailedRetry: "加载失败，重试",
+    searchPlaceholder: "搜索标题、摘要、备注",
+    searchA11y: "搜索",
+    searchWithQuery: (query: string) => "搜索：" + query,
+    searchHint: "搜索标题、摘要和备注",
+    searchKeywordA11y: "搜索关键词",
+    clearSearchA11y: "清除搜索词",
+    platformFilterA11y: "平台筛选",
+    expandJobs: "展开整理进度",
+    collapseJobs: "收起整理进度",
+    emptyA11y: "收藏为空",
+    emptySearchA11y: "没有搜索结果",
+  },
+  time: {
+    minutesAgo: (n: number) => String(n) + " 分钟前",
+    hoursAgo: (n: number) => String(n) + " 小时前",
+    daysAgo: (n: number) => String(n) + " 天前",
+    date: (year: number, month: number, day: number) =>
+      String(year) + "-" + pad2(month) + "-" + pad2(day),
+  },
+  item: {
+    stateEnriching: "整理中",
+    stateSummaryHigh: "有摘要",
+    stateSummaryLow: "AI 推测",
+    stateUnorganized: "未整理",
+    stateTitleOnly: "无法获取",
+    summaryPending: "正在生成摘要",
+    summaryFailedRetry: "无法获取 · 重试",
+    configureAi: "配置 AI",
+    confidenceLowA11y: "AI 推测，摘要依据不足",
+    a11y: (title: string, platform: string, savedAt: string, state: string, invalid: boolean) =>
+      [title, platform, savedAt, state, ...(invalid ? ["已失效"] : [])].join("，"),
+  },
+  detail: {
+    keyPlaceholder: "粘贴 Key",
+    keyConfiguredPlaceholder: "已配置，如需更换请输入新 Key",
+    keyA11y: "API Key",
+    keyHint: "密钥只保存在这台手机的安全存储里",
+    showKeyA11y: "显示密钥",
+    hideKeyA11y: "隐藏密钥",
+  },
+  errors: {
+    details: "详细信息",
   },
   selection: {
     enter: "选择",
@@ -155,6 +212,11 @@ const zh = {
     saveFailed: "没存上（E_DB）· 重试",
     clipboardEmpty: "剪贴板里没有链接",
     offlineBanner: "离线 · 仍可本地保存",
+    saved: "已保存",
+    savedAsNote: "未识别链接，已按笔记保存",
+    savedFirstImage: "已保存第一张，其余未保存",
+    saveFailedShort: "没存上",
+    fileUnsupported: "这个文件存不了",
   },
   bilibili: {
     title: "B站",
@@ -357,6 +419,11 @@ const en: Copy = {
     invalidOpenHint: "May have been deleted; you can still try",
     invalidOpenToast: "This item may have been deleted",
     readTotal: (count: number) => "Read " + String(count) + " items",
+    untitled: "Untitled",
+    qrCode: "QR code",
+    qrCodeFailed: "Could not build the QR code. Refresh and try again.",
+    dismissA11y: "Dismiss",
+    busyLabel: (label: string) => label + ", working",
   },
   platform: {
     bilibili: "Bilibili",
@@ -378,6 +445,48 @@ const en: Copy = {
     loadMoreFailed: "Couldn't load · Retry",
     loadingMore: "Loading more",
     loadFailedRetry: "Load failed, retry",
+    searchPlaceholder: "Search titles, summaries, notes",
+    searchA11y: "Search",
+    searchWithQuery: (query: string) => "Search: " + query,
+    searchHint: "Search titles, summaries and notes",
+    searchKeywordA11y: "Search keywords",
+    clearSearchA11y: "Clear search",
+    platformFilterA11y: "Platform filter",
+    expandJobs: "Show background progress",
+    collapseJobs: "Hide background progress",
+    emptyA11y: "Your collection is empty",
+    emptySearchA11y: "No search results",
+  },
+  time: {
+    minutesAgo: (n: number) => String(n) + " min ago",
+    hoursAgo: (n: number) => String(n) + (n === 1 ? " hour ago" : " hours ago"),
+    daysAgo: (n: number) => String(n) + (n === 1 ? " day ago" : " days ago"),
+    date: (year: number, month: number, day: number) =>
+      MONTHS[month - 1] + " " + String(day) + ", " + String(year),
+  },
+  item: {
+    stateEnriching: "Organizing",
+    stateSummaryHigh: "Has a summary",
+    stateSummaryLow: "AI guess",
+    stateUnorganized: "Unorganized",
+    stateTitleOnly: "Unavailable",
+    summaryPending: "Generating summary",
+    summaryFailedRetry: "Couldn't fetch · Retry",
+    configureAi: "Set up AI",
+    confidenceLowA11y: "AI guess, the summary has thin evidence",
+    a11y: (title: string, platform: string, savedAt: string, state: string, invalid: boolean) =>
+      [title, platform, savedAt, state, ...(invalid ? ["unavailable"] : [])].join(", "),
+  },
+  detail: {
+    keyPlaceholder: "Paste the key",
+    keyConfiguredPlaceholder: "Configured; paste a new key to replace it",
+    keyA11y: "API key",
+    keyHint: "The key is kept only in this phone's secure storage",
+    showKeyA11y: "Show key",
+    hideKeyA11y: "Hide key",
+  },
+  errors: {
+    details: "Details",
   },
   selection: {
     enter: "Select",
@@ -474,6 +583,11 @@ const en: Copy = {
     saveFailed: "Could not save (E_DB) · Retry",
     clipboardEmpty: "No link in the clipboard",
     offlineBanner: "Offline · still saves locally",
+    saved: "Saved",
+    savedAsNote: "Link not recognized, saved as a note",
+    savedFirstImage: "Saved the first image; the rest were skipped",
+    saveFailedShort: "Couldn't save",
+    fileUnsupported: "This file cannot be saved",
   },
   bilibili: {
     title: "Bilibili",
@@ -673,10 +787,26 @@ const en: Copy = {
 export const copy: Record<Locale, Copy> = { zh, en };
 
 /**
- * M1 ships Chinese only. Flip this to the device locale once step 2 above is
- * done; nothing else reads the locale yet.
+ * Follow the phone's language, decided once at module load.
+ *
+ * Chinese (any `zh*` tag) is the default and the fallback: a failed lookup or an
+ * unsupported language must never leave the UI empty. Detection is synchronous on
+ * purpose -- the theme does the same, because a late answer would paint the first
+ * frame in the wrong language.
+ *
+ * There is no in-app language switch by design (owner decision, 2026-11-27), so
+ * `t` stays a plain object and callers keep using `import { t }`.
  */
-export const locale: Locale = "zh";
+function detectLocale(): Locale {
+  try {
+    const tag = getLocales()[0]?.languageCode ?? "";
+    return tag.toLowerCase().startsWith("zh") ? "zh" : "en";
+  } catch {
+    return "zh";
+  }
+}
+
+export const locale: Locale = detectLocale();
 
 /** Active locale dictionary. */
 export const t: Copy = copy[locale];
