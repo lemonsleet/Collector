@@ -28,12 +28,15 @@ interface ItemCardProps {
   readonly className?: string;
 }
 
+/**
+ * Status pill per card state.
+ *
+ * "unorganized" deliberately has no pill: the summary slot already says
+ * 未整理 next to the 配置 AI action, and rendering both was a visible duplicate.
+ */
 function pillFor(state: ItemCardState): StatusPillState | null {
   if (state === "enriching_placeholder" || state === "enriching_titled") {
     return "enriching";
-  }
-  if (state === "unorganized") {
-    return "unorganized";
   }
   if (state === "title_only") {
     return "retry";

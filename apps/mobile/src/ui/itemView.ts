@@ -23,10 +23,10 @@ export function cardState(item: Item): ItemCardState {
   if (item.summary === null || item.summary.trim().length === 0) {
     return "unorganized";
   }
-  const thinMaterial =
-    item.platform === "youtube" ||
-    item.summarySource === "meta" ||
-    (item.bodyText !== null && item.bodyText.length < 80);
+  // Badge comes from the persisted provenance only (PRD §7.7.2): enrich() decides
+  // it from material length, never from a model self-assessment. YouTube is
+  // forced low because oEmbed always reports no description.
+  const thinMaterial = item.platform === "youtube" || item.summarySource === "meta";
   return thinMaterial ? "summary_low" : "summary_high";
 }
 

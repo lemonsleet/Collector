@@ -185,6 +185,8 @@ export interface ItemMetaPatch {
   readonly bodyText?: string | null;
   readonly summary?: string | null;
   readonly summarySource?: SummarySource | null;
+  /** Controlled L1 category; written by the AI step, not editable in M1 UI. */
+  readonly categoryL1?: CategoryL1 | null;
   readonly status?: ItemStatus;
 }
 
@@ -570,6 +572,7 @@ export async function updateMeta(id: string, patch: ItemMetaPatch): Promise<Item
     bodyText: patch.bodyText !== undefined ? patch.bodyText : current.body_text,
     summary: patch.summary !== undefined ? patch.summary : current.summary,
     summarySource: patch.summarySource !== undefined ? patch.summarySource : current.summary_source,
+    categoryL1: patch.categoryL1 !== undefined ? patch.categoryL1 : current.category_l1,
     status: patch.status !== undefined ? patch.status : current.status,
   };
 
@@ -579,7 +582,7 @@ export async function updateMeta(id: string, patch: ItemMetaPatch): Promise<Item
       "UPDATE items SET " +
         "source_item_id = ?, title = ?, author_name = ?, cover_url = ?, cover_path = ?, " +
         "published_at = ?, duration_sec = ?, body_text = ?, summary = ?, " +
-        "summary_source = ?, status = ?, updated_at = ? WHERE id = ?;",
+        "summary_source = ?, category_l1 = ?, status = ?, updated_at = ? WHERE id = ?;",
       next.sourceItemId,
       next.title,
       next.authorName,
@@ -590,6 +593,7 @@ export async function updateMeta(id: string, patch: ItemMetaPatch): Promise<Item
       next.bodyText,
       next.summary,
       next.summarySource,
+      next.categoryL1,
       next.status,
       now,
       id,
@@ -740,4 +744,86 @@ export async function finishEnrichJob(
     state === "pending" ? Date.now() + 60_000 : null,
     "job_" + itemId,
   );
+}
+
+/**
+ * Items whose enrich job never finished (cold start after a crash / kill):
+ * `running` is treated as interrupted (ARCHITECTURE §9.4).
+ */
+export async function listRecoverableEnrichItemIds(limit = 100): Promise<string[]> {
+  const db = await getDatabase();
+  const safeLimit = Math.max(1, Math.min(200, Math.trunc(limit)));
+  const rows = await db.getAllAsync<{ item_id: string }>(
+    "SELECT j.item_id FROM enrich_jobs j JOIN items i ON i.id = j.item_id " +
+      "WHERE j.state IN ('pending', 'running') AND i.deleted_at IS NULL " +
+      "ORDER BY COALESCE(j.next_run_at, 0) ASC, j.rowid ASC LIMIT ?;",
+    safeLimit,
+  );
+  return rows.map((row) => row.item_id);
+}
+
+/**
+ * Saved items that have metadata but no summary yet, newest first. Used after
+ * the user configures AI: the earlier items get organized too, not just the
+ * next share.
+ */
+export async function listUnsummarizedItemIds(limit = 50): Promise<string[]> {
+  const db = await getDatabase();
+  const safeLimit = Math.max(1, Math.min(200, Math.trunc(limit)));
+  const rows = await db.getAllAsync<{ id: string }>(
+    "SELECT id FROM items WHERE deleted_at IS NULL AND status = 'ready' " +
+      "AND (summary IS NULL OR TRIM(summary) = '') " +
+      "AND platform IN ('bilibili', 'youtube', 'web') " +
+      "ORDER BY saved_at DESC LIMIT ?;",
+    safeLimit,
+  );
+  return rows.map((row) => row.id);
+}
+
+/**
+ * Store tags the model proposed that are outside the controlled vocabulary
+ * (ARCHITECTURE §3.2 / §9.3-3): kind='ai', confirmed=0, so they can never reach
+ * a filter. Re-organizing replaces the previous proposal set; confirmed rows are
+ * user data and are left alone.
+ */
+export async function saveProposedTags(itemId: string, tags: readonly string[]): Promise<void> {
+  const unique: string[] = [];
+  for (const raw of tags) {
+    const name = raw.trim();
+    if (name.length > 0 && !unique.includes(name)) {
+      unique.push(name);
+    }
+  }
+  if (unique.length === 0) {
+    return;
+  }
+
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM item_tags WHERE item_id = ? AND confirmed = 0;", itemId);
+    await db.runAsync(
+      "DELETE FROM tags WHERE kind = 'ai' AND id NOT IN (SELECT tag_id FROM item_tags);",
+    );
+    for (const name of unique) {
+      await db.runAsync(
+        "INSERT OR IGNORE INTO tags (id, name, kind) VALUES (?, ?, 'ai');",
+        "tag_ai_" + name,
+        name,
+      );
+      // Read the id back: a same-named row (system/user) may already own the name.
+      const row = await db.getFirstAsync<{ id: string }>(
+        "SELECT id FROM tags WHERE name = ? LIMIT 1;",
+        name,
+      );
+      if (row === null) {
+        continue;
+      }
+      await db.runAsync(
+        "INSERT OR IGNORE INTO item_tags (item_id, tag_id, source, confidence, confirmed) " +
+          "VALUES (?, ?, 'ai', NULL, 0);",
+        itemId,
+        row.id,
+      );
+    }
+  });
 }

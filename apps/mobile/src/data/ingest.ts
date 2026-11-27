@@ -13,10 +13,14 @@ import {
 
 import { copyImageToPrivate } from "./files";
 import { appHttpClient, shortLinkHttpClient } from "./http";
+import { summarizeItem } from "./ai";
 import {
   finishEnrichJob,
   getById,
   insertNew,
+  listRecoverableEnrichItemIds,
+  listUnsummarizedItemIds,
+  saveProposedTags,
   saveSourceMeta,
   setItemStatus,
   startEnrichJob,
@@ -75,14 +79,72 @@ export class IngestError extends Error {
 }
 
 /**
- * Enrichment is serial (ARCHITECTURE 9.4): one metadata request at a time keeps
- * a burst of shares from hitting Bilibili/YouTube concurrently. Failures are
- * already recorded by enrichItem, so the chain never rejects.
+ * Enrichment is serial (ARCHITECTURE 9.4): one metadata + AI request at a time
+ * keeps a burst of shares from hitting Bilibili/YouTube/DeepSeek concurrently.
+ * Failures are already recorded by enrichItem, so the chain never rejects.
+ *
+ * `inFlight` de-duplicates: a cold-start recovery sweep and a fresh share can
+ * name the same item, and one item must never be organized (and paid for) twice.
  */
 let enrichQueue: Promise<void> = Promise.resolve();
+const inFlight = new Set<string>();
+
+function enqueueEnrich(task: () => Promise<void>): void {
+  enrichQueue = enrichQueue.then(task).catch(() => undefined);
+}
+
+function enqueueItemTask(id: string, task: (id: string) => Promise<void>): void {
+  if (inFlight.has(id)) {
+    return;
+  }
+  inFlight.add(id);
+  enqueueEnrich(async () => {
+    try {
+      await task(id);
+    } finally {
+      inFlight.delete(id);
+    }
+  });
+}
 
 function scheduleEnrich(id: string): void {
-  enrichQueue = enrichQueue.then(() => enrichItem(id)).catch(() => undefined);
+  enqueueItemTask(id, enrichItem);
+}
+
+/**
+ * Cold start recovery (A-slice debt, ARCHITECTURE 9.4): every pending/running
+ * job is re-queued, and a `running` row is treated as an interrupted app rather
+ * than a live task. Safe to call once per launch; a broken database is reported
+ * by the Feed's error state, not here.
+ */
+export function resumeEnrichOnLaunch(): void {
+  void (async () => {
+    try {
+      const ids = await listRecoverableEnrichItemIds();
+      for (const id of ids) {
+        scheduleEnrich(id);
+      }
+    } catch {
+      // Nothing to recover when the database itself cannot be opened.
+    }
+  })();
+}
+
+/**
+ * Called after AI is configured or switched back on: items saved in the
+ * meantime have metadata but no summary, and the user just asked for summaries.
+ */
+export function enqueuePendingSummaries(): void {
+  void (async () => {
+    try {
+      const ids = await listUnsummarizedItemIds();
+      for (const id of ids) {
+        enqueueItemTask(id, summarizeOnly);
+      }
+    } catch {
+      // Same as above: the Feed already surfaces an unreadable database.
+    }
+  })();
 }
 
 /**
@@ -216,7 +278,13 @@ function imageTitle(fileName: string | null | undefined): string {
   return base.trim().length > 0 ? base.trim().slice(0, 60) : "图片";
 }
 
-/** Parse one item's metadata and persist it; safe to call again on retry. */
+/**
+ * Parse one item's metadata, then summarize it; safe to call again on retry.
+ *
+ * The two stages are deliberately separate: metadata is persisted first, so an
+ * AI failure (bad key, no balance, rate limit) can never cost the title, cover
+ * or description. With AI unconfigured the item simply stays 未整理.
+ */
 export async function enrichItem(id: string): Promise<void> {
   const item = await getById(id);
   if (item === null || item.platform === "note") {
@@ -224,30 +292,85 @@ export async function enrichItem(id: string): Promise<void> {
   }
 
   await startEnrichJob(id);
+
+  let enriched: Item = item;
   try {
     const meta = await fetchMeta(item);
-    await updateMeta(id, {
-      sourceItemId: meta.sourceItemId ?? item.sourceItemId,
-      title: meta.title ?? item.title ?? domainTitle(item),
-      authorName: meta.authorName ?? item.authorName,
-      coverUrl: meta.coverUrl ?? item.coverUrl,
-      publishedAt: meta.publishedAt ?? item.publishedAt,
-      durationSec: meta.durationSec ?? item.durationSec,
-      bodyText: meta.bodyText ?? item.bodyText,
-      status: "ready",
-    });
+    enriched =
+      (await updateMeta(id, {
+        sourceItemId: meta.sourceItemId ?? item.sourceItemId,
+        title: meta.title ?? item.title ?? domainTitle(item),
+        authorName: meta.authorName ?? item.authorName,
+        coverUrl: meta.coverUrl ?? item.coverUrl,
+        publishedAt: meta.publishedAt ?? item.publishedAt,
+        durationSec: meta.durationSec ?? item.durationSec,
+        bodyText: meta.bodyText ?? item.bodyText,
+        status: "ready",
+      })) ?? item;
     try {
       // Extras are nice-to-have; a failed side-table write must not fail the item.
       await saveSourceMeta(id, meta.extra);
     } catch {
       // Keep status=ready: the title/author/cover are already persisted.
     }
-    await finishEnrichJob(id, "done", null);
   } catch (cause) {
     const error = toParseError(cause);
     await updateMeta(id, { title: item.title ?? domainTitle(item), status: "failed" });
     await finishEnrichJob(id, "failed", error.kind + ":" + String(error.httpStatus ?? ""));
+    return;
   }
+
+  const aiFailure = await summarizeStored(enriched);
+  await finishEnrichJob(id, aiFailure === null ? "done" : "failed", aiFailure);
+}
+
+/**
+ * Summarize an item whose metadata is already on disk (no refetch). Used by the
+ * recovery sweep after AI is configured.
+ */
+async function summarizeOnly(id: string): Promise<void> {
+  const item = await getById(id);
+  if (item === null) {
+    return;
+  }
+  await startEnrichJob(id);
+  const aiFailure = await summarizeStored(item);
+  await finishEnrichJob(id, aiFailure === null ? "done" : "failed", aiFailure);
+}
+
+/**
+ * Run the AI step and persist its result. Returns the job's last_error value
+ * (null when the item is done, including the "AI not configured" case).
+ *
+ * Summary provenance is decided from the material (ARCHITECTURE §9.3): the model
+ * never rates itself. Out-of-vocabulary tags are queued, never shown.
+ */
+async function summarizeStored(item: Item): Promise<string | null> {
+  const outcome = await summarizeItem(item);
+
+  if (outcome.kind === "skipped") {
+    return null;
+  }
+  if (outcome.kind === "failed") {
+    // No dirty summary: the field stays empty so the card says 未整理 / 无法获取.
+    await updateMeta(item.id, { status: "failed" });
+    return "ai:" + outcome.error.kind;
+  }
+
+  await updateMeta(item.id, {
+    summary: outcome.summary,
+    summarySource: outcome.source,
+    categoryL1: outcome.categoryL1,
+    status: "ready",
+  });
+  if (outcome.rejectedTags.length > 0) {
+    try {
+      await saveProposedTags(item.id, outcome.rejectedTags);
+    } catch {
+      // The pending-tag queue is not load-bearing for M1: lose it, keep the summary.
+    }
+  }
+  return null;
 }
 
 /** Detail page retry: failed -> pending -> enrich again. */

@@ -24,6 +24,7 @@ import {
   updateNotes,
 } from "../../src/data/itemRepo";
 import { retryEnrich } from "../../src/data/ingest";
+import { useAiConfigStore } from "../../src/state/aiStore";
 import { useFeedStore } from "../../src/state/feedStore";
 import { useIsOffline } from "../../src/state/network";
 import {
@@ -59,6 +60,7 @@ export default function ItemDetailScreen() {
 
   const seed = useFeedStore((state) => state.items.find((candidate) => candidate.id === id));
   const pendingCount = useFeedStore((state) => state.counts.pending);
+  const aiConfigured = useAiConfigStore((state) => state.configured);
 
   const [item, setItem] = useState<Item | null>(seed ?? null);
   const [loading, setLoading] = useState(seed === undefined);
@@ -423,6 +425,18 @@ export default function ItemDetailScreen() {
               >
                 {body}
               </Text>
+            ) : aiConfigured === false ? (
+              <>
+                <Text className="text-body text-ink-muted">配置 AI 后自动生成摘要</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  onPress={() => router.push("/settings/ai")}
+                  className="mt-1 self-start active:opacity-70"
+                >
+                  <Text className="text-label text-accent">去配置</Text>
+                </Pressable>
+              </>
             ) : (
               <>
                 <Text className="text-body text-ink-muted">暂无摘要</Text>

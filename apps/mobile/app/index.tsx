@@ -6,12 +6,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../src/data/changeBus";
 import { search, type SearchResult } from "../src/data/itemRepo";
+import { useAiConfigStore } from "../src/state/aiStore";
 import { useFeedStore } from "../src/state/feedStore";
 import { useIsOffline } from "../src/state/network";
 import {
   EmptyState,
   ErrorState,
   Fab,
+  IconButton,
   ItemCard,
   OfflineBanner,
   SearchBar,
@@ -40,6 +42,11 @@ export default function FeedScreen() {
   const counts = useFeedStore((state) => state.counts);
   const hasLoaded = useFeedStore((state) => state.hasLoaded);
   const load = useFeedStore((state) => state.load);
+
+  // P6 is behind the gear; the "配置 AI" affordance only appears when AI is
+  // known to be unconfigured (null = still reading, so no flicker).
+  const aiConfigured = useAiConfigStore((state) => state.configured);
+  const refreshAiConfig = useAiConfigStore((state) => state.refresh);
 
   const [jobsExpanded, setJobsExpanded] = useState(false);
 
@@ -75,6 +82,21 @@ export default function FeedScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Refresh on every focus so a key saved in P7 is reflected on the way back.
+  useFocusEffect(
+    useCallback(() => {
+      void refreshAiConfig();
+    }, [refreshAiConfig]),
+  );
+
+  const configureAi = useCallback((): void => {
+    router.push("/settings/ai");
+  }, [router]);
+  // Images and notes never get an AI summary, so they must not advertise one.
+  const onConfigureAi = aiConfigured === false ? configureAi : undefined;
+  const aiActionFor = (platform: "bilibili" | "youtube" | "web" | "image" | "note") =>
+    platform === "image" || platform === "note" ? undefined : onConfigureAi;
 
   // Debounce keystrokes; the previous batch of results stays on screen until
   // the new one replaces it (no spinner, no empty flash).
@@ -291,6 +313,7 @@ export default function FeedScreen() {
           summary={item.summary}
           platform={item.platform}
           savedAt={item.savedAt}
+          onConfigureAi={aiActionFor(item.platform)}
           onPress={() => router.push({ pathname: "/item/[id]", params: { id: item.id } })}
         />
       )}
@@ -307,6 +330,7 @@ export default function FeedScreen() {
       snippet={result.matchedField === "title" ? null : snippetWindow(result, highlightQuery)}
       platform={result.item.platform}
       savedAt={result.item.savedAt}
+      onConfigureAi={aiActionFor(result.item.platform)}
       onPress={() => router.push({ pathname: "/item/[id]", params: { id: result.item.id } })}
     />
   );
@@ -343,6 +367,7 @@ export default function FeedScreen() {
               summary={item.summary}
               platform={item.platform}
               savedAt={item.savedAt}
+              onConfigureAi={aiActionFor(item.platform)}
               onPress={() => router.push({ pathname: "/item/[id]", params: { id: item.id } })}
             />
           )}
@@ -414,9 +439,17 @@ export default function FeedScreen() {
             </Pressable>
           </>
         ) : (
-          <View className="flex-1">
-            <SearchBar value={query} onActivate={() => setSearchActive(true)} />
-          </View>
+          <>
+            <View className="flex-1">
+              <SearchBar value={query} onActivate={() => setSearchActive(true)} />
+            </View>
+            <IconButton
+              icon="settings-outline"
+              label="设置"
+              size={22}
+              onPress={() => router.push("/settings")}
+            />
+          </>
         )}
       </View>
 
