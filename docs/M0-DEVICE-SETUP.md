@@ -231,3 +231,17 @@ $env:NODE_ENV="production"
 cd apps\mobile\android
 cmd /c "gradlew.bat :app:assembleRelease --no-daemon --console=plain"
 ```
+
+## 9. 阶段 6 A 切片的构建坑（2026-11-27）
+
+引入 expo-router / NativeWind / expo-sqlite 后，构建连挂了四次，原因都不是代码，记下来避免重踩：
+
+| # | 现象 | 根因 | 处理 |
+|---|---|---|---|
+| 1 | `[Worklets] RN 0.86.3 不兼容 Worklets 0.14.0` | expo-router 声明 `react-native-reanimated: *`，npm 装了最新 4.8（要求 RN 0.87+） | 按 SDK 57 的 `bundledNativeModules` 锁 **reanimated 4.5.1 / worklets 0.10.1**（root `overrides`） |
+| 2 | `expo.modules.plugin.configuration.Publication` 缺 version | `@expo/vector-icons@15.1.1` 拉了 **expo-font 58**（SDK 58），其 expo-module 配置缺 version | 锁 `@expo/vector-icons 15.0.2` + `expo-font 57.0.4` |
+| 3 | `Cannot find module 'expo/config'` / `'expo/config-plugins'` | npm 把 expo 留在 `apps/mobile/node_modules`，而 expo-router / expo-constants 被提到根目录 | 在**根** devDependencies 加 `expo ~57.0.34`，迫使它提到根 node_modules |
+| 4 | `ninja: error: Filename longer than 260 characters` | `react-native-gesture-handler` 的 codegen 对象路径超 Windows MAX_PATH | `android/app/build.gradle` 追加 `externalNativeBuild { cmake { buildStagingDirectory = file("C:/collector-cxx") } }`，把 CMake 产物挪到短路径 |
+
+> ⚠️ 第 4 条改的是 `android/app/build.gradle`（gitignored、prebuild 会重建）。**重新 prebuild 后必须补回这段**，否则在本机（深路径）构建会再次失败。
+> 前三条的锁版本在根 `package.json` 的 `overrides` 里，`npm install` 会自动生效。

@@ -34,7 +34,8 @@
             "android:launchMode": "singleTask"
           }
         }
-      ]
+      ],
+      "expo-router"
     ]
   }
 }

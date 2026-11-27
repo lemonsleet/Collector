@@ -1,0 +1,390 @@
+﻿{
+  extraDependencies: [],
+  coreFeatures: [ [32m'swiftui'[39m, [32m'compose'[39m ],
+  modules: [
+    {
+      packageName: [32m'@expo/dom-webview'[39m,
+      projects: [
+        {
+          name: [32m'expo-dom-webview'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\@expo\\dom-webview\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.webview.DomWebViewModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [],
+          publication: {
+            groupId: [32m'expo.modules.webview'[39m,
+            artifactId: [32m'expo.modules.webview'[39m,
+            version: [32m'57.0.1'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      packageVersion: [32m'57.0.1'[39m
+    },
+    {
+      packageName: [32m'@expo/log-box'[39m,
+      projects: [
+        {
+          name: [32m'expo-log-box'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\@expo\\log-box\\android'[39m,
+          modules: [],
+          services: [],
+          packages: [ [32m'expo.modules.logbox.ExpoLogBoxPackage'[39m ]
+        }
+      ],
+      packageVersion: [32m'57.0.5'[39m
+    },
+    {
+      packageName: [32m'@expo/ui'[39m,
+      projects: [
+        {
+          name: [32m'expo-ui'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\@expo\\ui\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.ui.ExpoUIModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [],
+          publication: {
+            groupId: [32m'expo.modules.ui'[39m,
+            artifactId: [32m'expo.modules.ui'[39m,
+            version: [32m'57.0.26'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      coreFeatures: [ [32m'swiftui'[39m, [32m'compose'[39m ],
+      packageVersion: [32m'57.0.26'[39m
+    },
+    {
+      packageName: [32m'expo'[39m,
+      projects: [
+        {
+          name: [32m'expo'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\apps\\mobile\\node_modules\\expo\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.fetch.ExpoFetchModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [ [32m'expo.modules.ExpoModulesPackage'[39m ]
+        }
+      ],
+      packageVersion: [32m'57.0.34'[39m
+    },
+    {
+      packageName: [32m'expo-asset'[39m,
+      projects: [
+        {
+          name: [32m'expo-asset'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\apps\\mobile\\node_modules\\expo\\node_modules\\expo-asset\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.asset.AssetModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [],
+          publication: {
+            groupId: [32m'expo.modules.asset'[39m,
+            artifactId: [32m'expo.modules.asset'[39m,
+            version: [32m'57.0.22'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      packageVersion: [32m'57.0.22'[39m
+    },
+    {
+      packageName: [32m'expo-clipboard'[39m,
+      projects: [
+        {
+          name: [32m'expo-clipboard'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\expo-clipboard\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.clipboard.ClipboardModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [],
+          publication: {
+            groupId: [32m'host.exp.exponent'[39m,
+            artifactId: [32m'expo.modules.clipboard'[39m,
+            version: [32m'57.0.2'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      packageVersion: [32m'57.0.2'[39m
+    },
+    {
+      packageName: [32m'expo-constants'[39m,
+      projects: [
+        {
+          name: [32m'expo-constants'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\expo-constants\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.constants.ConstantsModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [ [32m'expo.modules.constants.ConstantsService'[39m ],
+          packages: []
+        }
+      ],
+      packageVersion: [32m'57.0.25'[39m
+    },
+    {
+      packageName: [32m'expo-file-system'[39m,
+      projects: [
+        {
+          name: [32m'expo-file-system'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\expo-file-system\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.filesystem.FileSystemModule'[39m,
+              name: [1mnull[22m
+            },
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.filesystem.legacy.FileSystemLegacyModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [],
+          publication: {
+            groupId: [32m'host.exp.exponent'[39m,
+            artifactId: [32m'expo.modules.filesystem'[39m,
+            version: [32m'57.0.7'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      packageVersion: [32m'57.0.7'[39m
+    },
+    {
+      packageName: [32m'expo-font'[39m,
+      projects: [
+        {
+          name: [32m'expo-font'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\expo-font\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.font.FontLoaderModule'[39m,
+              name: [1mnull[22m
+            },
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.font.FontUtilsModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [],
+          publication: {
+            groupId: [32m'host.exp.exponent'[39m,
+            artifactId: [32m'expo.modules.font'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      packageVersion: [32m'58.0.12'[39m
+    },
+    {
+      packageName: [32m'expo-keep-awake'[39m,
+      projects: [
+        {
+          name: [32m'expo-keep-awake'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\apps\\mobile\\node_modules\\expo\\node_modules\\expo-keep-awake\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.keepawake.KeepAwakeModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [],
+          publication: {
+            groupId: [32m'host.exp.exponent'[39m,
+            artifactId: [32m'expo.modules.keepawake'[39m,
+            version: [32m'57.0.2'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      packageVersion: [32m'57.0.2'[39m
+    },
+    {
+      packageName: [32m'expo-linking'[39m,
+      projects: [
+        {
+          name: [32m'expo-linking'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\expo-linking\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.linking.ExpoLinkingModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [ [32m'expo.modules.linking.ExpoLinkingPackage'[39m ],
+          publication: {
+            groupId: [32m'host.exp.exponent'[39m,
+            artifactId: [32m'expo.modules.linking'[39m,
+            version: [32m'57.0.14'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      packageVersion: [32m'57.0.14'[39m
+    },
+    {
+      packageName: [32m'expo-modules-core'[39m,
+      projects: [
+        {
+          name: [32m'expo-modules-core'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\apps\\mobile\\node_modules\\expo\\node_modules\\expo-modules-core\\android'[39m,
+          modules: [],
+          services: [],
+          packages: [
+            [32m'expo.modules.adapters.react.ReactAdapterPackage'[39m,
+            [32m'expo.modules.core.BasePackage'[39m,
+            [32m'expo.modules.kotlin.edgeToEdge.EdgeToEdgePackage'[39m
+          ]
+        }
+      ],
+      plugins: [
+        {
+          id: [32m'expo-module-gradle-plugin'[39m,
+          group: [32m'expo.modules'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\apps\\mobile\\node_modules\\expo\\node_modules\\expo-modules-core\\expo-module-gradle-plugin'[39m,
+          applyToRootProject: [33mfalse[39m
+        }
+      ],
+      packageVersion: [32m'57.0.26'[39m
+    },
+    {
+      packageName: [32m'expo-network'[39m,
+      projects: [
+        {
+          name: [32m'expo-network'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\expo-network\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.network.NetworkModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [],
+          publication: {
+            groupId: [32m'host.exp.exponent'[39m,
+            artifactId: [32m'expo.modules.network'[39m,
+            version: [32m'57.0.3'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      packageVersion: [32m'57.0.3'[39m
+    },
+    {
+      packageName: [32m'expo-router'[39m,
+      projects: [
+        {
+          name: [32m'expo-router'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\expo-router\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.router.ExpoRouterModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [],
+          publication: {
+            groupId: [32m'expo.modules.router'[39m,
+            artifactId: [32m'expo.modules.router'[39m,
+            version: [32m'57.0.32'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      packageVersion: [32m'57.0.32'[39m
+    },
+    {
+      packageName: [32m'expo-share-intent'[39m,
+      projects: [
+        {
+          name: [32m'expo-share-intent'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\apps\\mobile\\node_modules\\expo-share-intent\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.shareintent.ExpoShareIntentModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [ [32m'expo.modules.shareintent.ExpoShareIntentPackage'[39m ]
+        }
+      ],
+      packageVersion: [32m'8.0.1'[39m
+    },
+    {
+      packageName: [32m'expo-sqlite'[39m,
+      projects: [
+        {
+          name: [32m'expo-sqlite'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\expo-sqlite\\android'[39m,
+          modules: [
+            ExpoAndroidModuleConfig {
+              classifier: [32m'expo.modules.sqlite.SQLiteModule'[39m,
+              name: [1mnull[22m
+            }
+          ],
+          services: [],
+          packages: [],
+          shouldUsePublicationScriptPath: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\expo-sqlite\\android\\shouldUsePublication.groovy'[39m,
+          publication: {
+            groupId: [32m'host.exp.exponent'[39m,
+            artifactId: [32m'expo.modules.sqlite'[39m,
+            version: [32m'57.0.7'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      packageVersion: [32m'57.0.7'[39m
+    },
+    {
+      packageName: [32m'expo-status-bar'[39m,
+      projects: [
+        {
+          name: [32m'expo-status-bar'[39m,
+          sourceDir: [32m'E:\\deepseek-harness\\work-workspace\\collector-app\\node_modules\\expo-status-bar\\android'[39m,
+          modules: [],
+          services: [],
+          packages: [ [32m'expo.modules.statusbar.StatusBarPackage'[39m ],
+          publication: {
+            groupId: [32m'host.exp.exponent'[39m,
+            artifactId: [32m'expo.modules.statusbar'[39m,
+            version: [32m'57.0.1'[39m,
+            repository: [32m'local-maven-repo'[39m
+          }
+        }
+      ],
+      packageVersion: [32m'57.0.1'[39m
+    }
+  ]
+}

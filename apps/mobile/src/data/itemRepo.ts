@@ -1,0 +1,559 @@
+import type {
+  CategoryL1,
+  ContentType,
+  Item,
+  ItemOrigin,
+  ItemStatus,
+  Platform,
+  SummarySource,
+} from "@collector/core";
+import type { SQLiteDatabase } from "expo-sqlite";
+
+import { notifyItemsChanged } from "./changeBus";
+import { getDatabase } from "./database";
+import { uuidv7 } from "./id";
+
+/**
+ * Item repository (ARCHITECTURE 9.2).
+ *
+ * snake_case <-> camelCase translation lives here and nowhere else: the UI only
+ * ever sees core's Item type. Queries always filter deleted_at IS NULL unless the
+ * caller is explicitly restoring.
+ *
+ * FTS double-write (ARCHITECTURE 3.3 leaves triggers vs repository open): this
+ * repository owns the write. Reasons:
+ *  - soft delete must remove the index row immediately; a trigger would need a
+ *    second trigger plus a restore trigger, and restore re-inserts a rowid that
+ *    FTS5 has already dropped;
+ *  - one place to test (insert / update / delete) instead of SQLite trigger
+ *    semantics that are invisible from TypeScript;
+ *  - schema v1 ships without triggers, so v2 can add them without reconciling
+ *    rows written by both mechanisms.
+ * Every method that touches title/summary/notes/body_text calls syncFts().
+ */
+
+const SELECT_COLUMNS =
+  "id, platform, source_item_id, url_canonical, url_raw, content_type, title, " +
+  "author_name, cover_url, cover_path, published_at, duration_sec, body_text, " +
+  "summary, summary_source, notes, category_l1, category_l2_id, origin, status, " +
+  "saved_at, updated_at, deleted_at, dedupe_hash";
+
+interface ItemRow {
+  id: string;
+  platform: string;
+  source_item_id: string | null;
+  url_canonical: string;
+  url_raw: string;
+  content_type: string;
+  title: string | null;
+  author_name: string | null;
+  cover_url: string | null;
+  cover_path: string | null;
+  published_at: number | null;
+  duration_sec: number | null;
+  body_text: string | null;
+  summary: string | null;
+  summary_source: string | null;
+  notes: string | null;
+  category_l1: string | null;
+  category_l2_id: string | null;
+  origin: string;
+  status: string;
+  saved_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  dedupe_hash: string | null;
+}
+
+export interface NewItemInput {
+  /** Caller-generated id so note/image URLs can embed it before insert. */
+  readonly id?: string;
+  readonly platform: Platform;
+  readonly sourceItemId?: string | null;
+  readonly urlCanonical: string;
+  readonly urlRaw: string;
+  readonly contentType: ContentType;
+  readonly title?: string | null;
+  readonly authorName?: string | null;
+  readonly coverUrl?: string | null;
+  readonly coverPath?: string | null;
+  readonly publishedAt?: number | null;
+  readonly durationSec?: number | null;
+  readonly bodyText?: string | null;
+  readonly summary?: string | null;
+  readonly summarySource?: SummarySource | null;
+  readonly notes?: string | null;
+  readonly origin: readonly ItemOrigin[];
+  readonly status?: ItemStatus;
+  readonly savedAt?: number;
+  readonly dedupeHash?: string | null;
+  /** Notes have no remote metadata, so no job is queued for them. */
+  readonly needsEnrich?: boolean;
+}
+
+export interface InsertNewResult {
+  readonly item: Item;
+  /** True when the canonical URL (or platform source id) already existed. */
+  readonly duplicated: boolean;
+}
+
+export interface ItemMetaPatch {
+  readonly sourceItemId?: string | null;
+  readonly title?: string | null;
+  readonly authorName?: string | null;
+  readonly coverUrl?: string | null;
+  readonly coverPath?: string | null;
+  readonly publishedAt?: number | null;
+  readonly durationSec?: number | null;
+  readonly bodyText?: string | null;
+  readonly summary?: string | null;
+  readonly summarySource?: SummarySource | null;
+  readonly status?: ItemStatus;
+}
+
+export interface FeedCounts {
+  readonly total: number;
+  readonly pending: number;
+  readonly failed: number;
+}
+
+function mapRow(row: ItemRow): Item {
+  return {
+    id: row.id,
+    platform: row.platform as Platform,
+    sourceItemId: row.source_item_id,
+    urlCanonical: row.url_canonical,
+    urlRaw: row.url_raw,
+    contentType: row.content_type as ContentType,
+    title: row.title,
+    authorName: row.author_name,
+    coverUrl: row.cover_url,
+    coverPath: row.cover_path,
+    publishedAt: row.published_at,
+    durationSec: row.duration_sec,
+    bodyText: row.body_text,
+    summary: row.summary,
+    summarySource: row.summary_source as SummarySource | null,
+    notes: row.notes,
+    categoryL1: row.category_l1 as CategoryL1 | null,
+    categoryL2Id: row.category_l2_id,
+    origin: parseOrigin(row.origin),
+    status: row.status as ItemStatus,
+    savedAt: row.saved_at,
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at,
+    dedupeHash: row.dedupe_hash,
+  };
+}
+
+function parseOrigin(raw: string): readonly ItemOrigin[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return ["manual"];
+    }
+    return parsed.filter((value): value is ItemOrigin => typeof value === "string");
+  } catch {
+    return ["manual"];
+  }
+}
+
+/** Replace the FTS row for one item; safe when the index row is missing. */
+async function syncFts(db: SQLiteDatabase, id: string): Promise<void> {
+  await db.runAsync(
+    "DELETE FROM items_fts WHERE rowid = (SELECT rowid FROM items WHERE id = ?);",
+    id,
+  );
+  // A soft-deleted row must never be re-indexed by a late metadata or notes write.
+  await db.runAsync(
+    "INSERT INTO items_fts (rowid, title, summary, notes, body_text) " +
+      "SELECT rowid, COALESCE(title, ''), COALESCE(summary, ''), COALESCE(notes, ''), " +
+      "COALESCE(body_text, '') FROM items WHERE id = ? AND deleted_at IS NULL;",
+    id,
+  );
+}
+
+async function removeFts(db: SQLiteDatabase, id: string): Promise<void> {
+  await db.runAsync(
+    "DELETE FROM items_fts WHERE rowid = (SELECT rowid FROM items WHERE id = ?);",
+    id,
+  );
+}
+
+async function ensureEnrichJob(db: SQLiteDatabase, itemId: string, now: number): Promise<void> {
+  await db.runAsync(
+    "INSERT OR IGNORE INTO enrich_jobs (id, item_id, kind, state, attempts, next_run_at) " +
+      "VALUES (?, ?, 'meta', 'pending', 0, ?);",
+    "job_" + itemId,
+    itemId,
+    now,
+  );
+}
+
+/**
+ * Insert one item and its index row in a single transaction.
+ *
+ * A canonical match returns the existing visible item. A canonical match on a
+ * soft-deleted item re-collects that row (same id, notes and summary preserved)
+ * instead of creating a duplicate the unique index would reject anyway.
+ */
+export async function insertNew(input: NewItemInput): Promise<InsertNewResult> {
+  const db = await getDatabase();
+  const now = input.savedAt ?? Date.now();
+  const id = input.id ?? uuidv7(now);
+
+  let result: InsertNewResult | null = null;
+
+  await db.withTransactionAsync(async () => {
+    const byCanonical = await db.getFirstAsync<ItemRow>(
+      "SELECT " + SELECT_COLUMNS + " FROM items WHERE url_canonical = ? LIMIT 1;",
+      input.urlCanonical,
+    );
+    if (byCanonical !== null) {
+      if (byCanonical.deleted_at !== null) {
+        await db.runAsync(
+          "UPDATE items SET deleted_at = NULL, updated_at = ? WHERE id = ?;",
+          now,
+          byCanonical.id,
+        );
+        await syncFts(db, byCanonical.id);
+        result = {
+          item: mapRow({ ...byCanonical, deleted_at: null, updated_at: now }),
+          duplicated: false,
+        };
+        return;
+      }
+      result = { item: mapRow(byCanonical), duplicated: true };
+      return;
+    }
+
+    if (input.sourceItemId !== null && input.sourceItemId !== undefined) {
+      const bySource = await db.getFirstAsync<ItemRow>(
+        "SELECT " + SELECT_COLUMNS +
+          " FROM items WHERE platform = ? AND source_item_id = ? LIMIT 1;",
+        input.platform,
+        input.sourceItemId,
+      );
+      if (bySource !== null) {
+        if (bySource.deleted_at !== null) {
+          await db.runAsync(
+            "UPDATE items SET deleted_at = NULL, updated_at = ? WHERE id = ?;",
+            now,
+            bySource.id,
+          );
+          await syncFts(db, bySource.id);
+          result = {
+            item: mapRow({ ...bySource, deleted_at: null, updated_at: now }),
+            duplicated: false,
+          };
+          return;
+        }
+        result = { item: mapRow(bySource), duplicated: true };
+        return;
+      }
+    }
+
+    const status: ItemStatus = input.status ?? "pending_enrich";
+    await db.runAsync(
+      "INSERT INTO items (" +
+        "id, platform, source_item_id, url_canonical, url_raw, content_type, title, " +
+        "author_name, cover_url, cover_path, published_at, duration_sec, body_text, " +
+        "summary, summary_source, notes, origin, status, saved_at, updated_at, dedupe_hash" +
+        ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);",
+      id,
+      input.platform,
+      input.sourceItemId ?? null,
+      input.urlCanonical,
+      input.urlRaw,
+      input.contentType,
+      input.title ?? null,
+      input.authorName ?? null,
+      input.coverUrl ?? null,
+      input.coverPath ?? null,
+      input.publishedAt ?? null,
+      input.durationSec ?? null,
+      input.bodyText ?? null,
+      input.summary ?? null,
+      input.summarySource ?? null,
+      input.notes ?? null,
+      JSON.stringify(input.origin),
+      status,
+      now,
+      now,
+      input.dedupeHash ?? null,
+    );
+
+    const inserted = await db.getFirstAsync<ItemRow>(
+      "SELECT " + SELECT_COLUMNS + " FROM items WHERE id = ?;",
+      id,
+    );
+    if (inserted === null) {
+      throw new Error("insertNew: inserted row not readable");
+    }
+    await syncFts(db, id);
+    if (input.needsEnrich !== false) {
+      await ensureEnrichJob(db, id, now);
+    }
+    result = { item: mapRow(inserted), duplicated: false };
+  });
+
+  notifyItemsChanged();
+  if (result === null) {
+    throw new Error("insertNew: transaction produced no result");
+  }
+  return result;
+}
+
+export async function getById(id: string): Promise<Item | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<ItemRow>(
+    "SELECT " + SELECT_COLUMNS + " FROM items WHERE id = ? AND deleted_at IS NULL;",
+    id,
+  );
+  return row === null ? null : mapRow(row);
+}
+
+/**
+ * Newest first. Cursor is the previous page's last item encoded as
+ * savedAt:id (see encodeCursor), so equal timestamps never repeat a row.
+ */
+export async function listRecent(limit = 50, cursor?: string | null): Promise<Item[]> {
+  const db = await getDatabase();
+  const safeLimit = Math.max(1, Math.min(200, Math.trunc(limit)));
+  const decoded = decodeCursor(cursor);
+
+  const rows =
+    decoded === null
+      ? await db.getAllAsync<ItemRow>(
+          "SELECT " + SELECT_COLUMNS + " FROM items WHERE deleted_at IS NULL " +
+            "ORDER BY saved_at DESC, id DESC LIMIT ?;",
+          safeLimit,
+        )
+      : await db.getAllAsync<ItemRow>(
+          "SELECT " + SELECT_COLUMNS + " FROM items WHERE deleted_at IS NULL " +
+            "AND (saved_at < ? OR (saved_at = ? AND id < ?)) " +
+            "ORDER BY saved_at DESC, id DESC LIMIT ?;",
+          decoded.savedAt,
+          decoded.savedAt,
+          decoded.id,
+          safeLimit,
+        );
+
+  return rows.map(mapRow);
+}
+
+export function encodeCursor(item: Item): string {
+  return item.savedAt + ":" + item.id;
+}
+
+function decodeCursor(cursor?: string | null): { savedAt: number; id: string } | null {
+  if (cursor === null || cursor === undefined) {
+    return null;
+  }
+  const separator = cursor.indexOf(":");
+  if (separator <= 0) {
+    return null;
+  }
+  const savedAt = Number(cursor.slice(0, separator));
+  if (!Number.isSafeInteger(savedAt)) {
+    return null;
+  }
+  return { savedAt, id: cursor.slice(separator + 1) };
+}
+
+/**
+ * Merge a metadata patch. undefined means "leave as is"; null clears.
+ * The caller supplies parser output, so unrelated fields stay untouched.
+ */
+export async function updateMeta(id: string, patch: ItemMetaPatch): Promise<Item | null> {
+  const db = await getDatabase();
+  const current = await db.getFirstAsync<ItemRow>(
+    "SELECT " + SELECT_COLUMNS + " FROM items WHERE id = ?;",
+    id,
+  );
+  if (current === null) {
+    return null;
+  }
+
+  const next = {
+    sourceItemId: patch.sourceItemId !== undefined ? patch.sourceItemId : current.source_item_id,
+    title: patch.title !== undefined ? patch.title : current.title,
+    authorName: patch.authorName !== undefined ? patch.authorName : current.author_name,
+    coverUrl: patch.coverUrl !== undefined ? patch.coverUrl : current.cover_url,
+    coverPath: patch.coverPath !== undefined ? patch.coverPath : current.cover_path,
+    publishedAt: patch.publishedAt !== undefined ? patch.publishedAt : current.published_at,
+    durationSec: patch.durationSec !== undefined ? patch.durationSec : current.duration_sec,
+    bodyText: patch.bodyText !== undefined ? patch.bodyText : current.body_text,
+    summary: patch.summary !== undefined ? patch.summary : current.summary,
+    summarySource:
+      patch.summarySource !== undefined ? patch.summarySource : current.summary_source,
+    status: patch.status !== undefined ? patch.status : current.status,
+  };
+
+  const now = Date.now();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "UPDATE items SET " +
+        "source_item_id = ?, title = ?, author_name = ?, cover_url = ?, cover_path = ?, " +
+        "published_at = ?, duration_sec = ?, body_text = ?, summary = ?, " +
+        "summary_source = ?, status = ?, updated_at = ? WHERE id = ?;",
+      next.sourceItemId,
+      next.title,
+      next.authorName,
+      next.coverUrl,
+      next.coverPath,
+      next.publishedAt,
+      next.durationSec,
+      next.bodyText,
+      next.summary,
+      next.summarySource,
+      next.status,
+      now,
+      id,
+    );
+    await syncFts(db, id);
+  });
+
+  notifyItemsChanged();
+  const updated = await db.getFirstAsync<ItemRow>(
+    "SELECT " + SELECT_COLUMNS + " FROM items WHERE id = ?;",
+    id,
+  );
+  return updated === null ? null : mapRow(updated);
+}
+
+export async function updateNotes(id: string, notes: string): Promise<void> {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "UPDATE items SET notes = ?, updated_at = ? WHERE id = ?;",
+      notes,
+      Date.now(),
+      id,
+    );
+    await syncFts(db, id);
+  });
+  notifyItemsChanged();
+}
+
+/** Soft delete: hidden from every read and removed from the search index. */
+export async function softDelete(id: string): Promise<void> {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await removeFts(db, id);
+    await db.runAsync(
+      "UPDATE items SET deleted_at = ?, updated_at = ? WHERE id = ?;",
+      Date.now(),
+      Date.now(),
+      id,
+    );
+  });
+  notifyItemsChanged();
+}
+
+/** Undo for softDelete; the FTS row is rebuilt from the item row. */
+export async function restore(id: string): Promise<void> {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "UPDATE items SET deleted_at = NULL, updated_at = ? WHERE id = ?;",
+      Date.now(),
+      id,
+    );
+    await syncFts(db, id);
+  });
+  notifyItemsChanged();
+}
+
+export async function getFeedCounts(): Promise<FeedCounts> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ total: number; pending: number; failed: number }>(
+    "SELECT COUNT(*) AS total, " +
+      "COALESCE(SUM(CASE WHEN status = 'pending_enrich' THEN 1 ELSE 0 END), 0) AS pending, " +
+      "COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) AS failed " +
+      "FROM items WHERE deleted_at IS NULL;",
+  );
+  return { total: row?.total ?? 0, pending: row?.pending ?? 0, failed: row?.failed ?? 0 };
+}
+
+/** Visible duplicate lookup used by the paste sheet before it inserts. */
+export async function findVisibleByCanonical(urlCanonical: string): Promise<Item | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<ItemRow>(
+    "SELECT " + SELECT_COLUMNS +
+      " FROM items WHERE url_canonical = ? AND deleted_at IS NULL LIMIT 1;",
+    urlCanonical,
+  );
+  return row === null ? null : mapRow(row);
+}
+
+export async function setItemStatus(id: string, status: ItemStatus): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    "UPDATE items SET status = ?, updated_at = ? WHERE id = ?;",
+    status,
+    Date.now(),
+    id,
+  );
+  notifyItemsChanged();
+}
+
+/** Parser extras land in item_source_meta (ARCHITECTURE 3.2). */
+export async function saveSourceMeta(
+  itemId: string,
+  extra: Readonly<Record<string, string>>,
+): Promise<void> {
+  const entries = Object.entries(extra);
+  if (entries.length === 0) {
+    return;
+  }
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    for (const [key, value] of entries) {
+      await db.runAsync(
+        "INSERT INTO item_source_meta (item_id, key, value_json) VALUES (?, ?, ?) " +
+          "ON CONFLICT(item_id, key) DO UPDATE SET value_json = excluded.value_json;",
+        itemId,
+        key,
+        JSON.stringify(value),
+      );
+    }
+  });
+}
+
+/**
+ * Last enrich failure as "kind:httpStatus" (empty string when none).
+ * The detail page uses the kind to distinguish "platform removed" from a
+ * transient rate limit without exposing parse internals to the UI.
+ */
+export async function getEnrichError(itemId: string): Promise<string | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ last_error: string | null }>(
+    "SELECT last_error FROM enrich_jobs WHERE item_id = ? ORDER BY attempts DESC LIMIT 1;",
+    itemId,
+  );
+  return row?.last_error ?? null;
+}
+
+export async function startEnrichJob(itemId: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    "UPDATE enrich_jobs SET state = 'running', attempts = attempts + 1 WHERE id = ?;",
+    "job_" + itemId,
+  );
+}
+
+export async function finishEnrichJob(
+  itemId: string,
+  state: "done" | "failed" | "pending",
+  lastError: string | null,
+): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    "UPDATE enrich_jobs SET state = ?, last_error = ?, next_run_at = ? WHERE id = ?;",
+    state,
+    lastError,
+    state === "pending" ? Date.now() + 60_000 : null,
+    "job_" + itemId,
+  );
+}

@@ -22,6 +22,13 @@
     "eslint": "^10.15.0",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.74.0",
+    "expo": "~57.0.34"
+  },
+  "overrides": {
+    "react-native-reanimated": "4.5.1",
+    "react-native-worklets": "0.10.1",
+    "@expo/vector-icons": "15.0.2",
+    "expo-font": "57.0.4"
   }
 }
