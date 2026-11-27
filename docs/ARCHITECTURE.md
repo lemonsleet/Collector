@@ -105,15 +105,18 @@ AI Provider 做成可插拔接口，保留 OpenAI-compatible 与本地 Ollama �
 
 > 定稿依据：PRD §14.7（分类两层、L1 固定）、§7.5（软删可撤销）、§7.6（导出带 schemaVersion）。
 
-### 3.1 三条正交归属轴（不变）
+### 3.1 归属轴（2026-11-27 修订：三条轴，平台内置 + 用户自建）
 
 | 轴 | 字段 | 取值 | 维护方 | UI 呈现 |
 |---|---|---|---|---|
-| 来源平台 | `platform` | bilibili / youtube / web / image / note | 系统自动 | 平台视图（M2） |
-| 主题分类 | `category_l1` + `category_l2_id` | L1 固定 7 类；L2 用户自建一层 | AI 建议 + 人工确认 | 分类浏览（M2） |
-| 用户收藏夹 | `folders` | 用户手动 | 用户 | 收藏夹（M2） |
+| **平台分类（内置）** | `platform` | 由 `platforms` 注册表决定（bilibili / youtube / web / image / note / 未来的 douyin…） | 系统自动，**只读** | 平台 chips / 详情页来源 |
+| **我的分类（用户）** | `folders` + `folder_items` | 用户自建，**多条归属** | 用户手动 | 我的分类（M2） |
+| 主题分类（暂缓） | `category_l1` / `categories` | 冻结不写入 | — | V1 不出 UI |
 
-平台收藏夹是**视图**（`WHERE platform=?`），不落 `folder_items`。
+**决定（2026-11-27）**：原「AI 主题分类」从 V1 移除，理由见 `docs/PRODUCT-REVIEW-2026-11-27.md` §8；
+`category_l1` 与 `categories` 保留为将来接入点，V1 一律不写。标签（tags）同理，只落库不出 UI。
+
+平台分类是**注册表投影**（`WHERE platform=?`），不落 `folder_items`；导入历史收藏只进平台分类，不污染我的分类。
 
 ### 3.2 表结构（SQLite）
 
