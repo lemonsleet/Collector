@@ -1,0 +1,93 @@
+/**
+ * Every user-facing string introduced or touched by the interaction POC lives
+ * here, in both locales, so a future locale switch is a lookup change instead of
+ * a code change.
+ *
+ * Migration plan (deliberately not done in this slice):
+ *   1. This slice: only new/changed strings (P5 save sheet, FAB a11y label, the
+ *      one settings action that adopted the reusables Button) read from `t`.
+ *   2. Next: move the remaining screens over one file per PR — Feed → ItemCard →
+ *      Settings → AI settings — replacing literals with `t.<screen>.<key>` and
+ *      adding the key to BOTH locales in the same commit (the `en` object is
+ *      typed as `Copy`, so a missing key fails typecheck).
+ *   3. Then: switch `locale` to the device locale (`Intl.DateTimeFormat()
+ *      .resolvedOptions().locale`) and expose a test-only override for QA.
+ *
+ * `en` is typed as `Copy`, so any key added to `zh` without an English
+ * counterpart breaks `npm run typecheck` — that is the sync guard.
+ */
+
+export type Locale = "zh" | "en";
+
+const zh = {
+  common: {
+    cancel: "取消",
+    save: "保存",
+    saving: "保存中",
+    retry: "重试",
+    viewItem: "查看那条",
+    close: "关闭",
+  },
+  fab: {
+    label: "粘贴链接",
+  },
+  save: {
+    title: "粘贴链接",
+    inputLabel: "链接",
+    placeholder: "粘贴 B站 / YouTube / 网页链接",
+    readClipboard: "读取剪贴板",
+    notALink: "这看起来不是链接",
+    notALinkQuestion: "这看起来不是链接，要存成笔记吗？",
+    saveAsNote: "改为保存为笔记",
+    alreadySaved: "已在收藏里",
+    saveFailed: "没存上（E_DB）· 重试",
+    clipboardEmpty: "剪贴板里没有链接",
+    offlineBanner: "离线 · 仍可本地保存",
+  },
+  settings: {
+    readFailedRetry: "读取失败 · 重试",
+  },
+};
+
+export type Copy = typeof zh;
+
+const en: Copy = {
+  common: {
+    cancel: "Cancel",
+    save: "Save",
+    saving: "Saving",
+    retry: "Retry",
+    viewItem: "View it",
+    close: "Close",
+  },
+  fab: {
+    label: "Paste a link",
+  },
+  save: {
+    title: "Paste a link",
+    inputLabel: "Link",
+    placeholder: "Paste a Bilibili / YouTube / web link",
+    readClipboard: "Read clipboard",
+    notALink: "That does not look like a link",
+    notALinkQuestion: "That does not look like a link. Save it as a note?",
+    saveAsNote: "Save as note",
+    alreadySaved: "Already in your collection",
+    saveFailed: "Could not save (E_DB) · Retry",
+    clipboardEmpty: "No link in the clipboard",
+    offlineBanner: "Offline · still saves locally",
+  },
+  settings: {
+    readFailedRetry: "Read failed · Retry",
+  },
+};
+
+export const copy: Record<Locale, Copy> = { zh, en };
+
+/**
+ * M1 ships Chinese only. Flip this to the device locale once step 2 above is
+ * done; nothing else reads the locale yet.
+ */
+export const locale: Locale = "zh";
+
+/** Active locale dictionary. */
+export const t: Copy = copy[locale];

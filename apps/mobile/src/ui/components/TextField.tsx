@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { TextInput, View, Text, type TextInputProps } from "react-native";
 
 import { useColors } from "../useColors";
@@ -17,6 +17,8 @@ interface TextFieldProps {
   readonly onBlur?: () => void;
   readonly maxLength?: number;
   readonly className?: string;
+  /** Optional handle on the inner TextInput (e.g. focus after a sheet settles). */
+  readonly inputRef?: Ref<TextInput>;
 }
 
 export function TextField({
@@ -33,6 +35,7 @@ export function TextField({
   onBlur,
   maxLength,
   className,
+  inputRef,
 }: TextFieldProps) {
   const colors = useColors();
   const [focused, setFocused] = useState(false);
@@ -47,6 +50,7 @@ export function TextField({
   return (
     <View>
       <TextInput
+        ref={inputRef}
         value={value}
         onChangeText={onChangeText}
         multiline={variant === "multiline"}

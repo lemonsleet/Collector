@@ -1,10 +1,12 @@
 import "../global.css";
 
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ShareIntentProvider } from "expo-share-intent";
 import { useEffect } from "react";
 import { View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { resumeEnrichOnLaunch } from "../src/data/ingest";
@@ -14,13 +16,22 @@ import { ToastProvider } from "../src/ui/toast";
 
 export default function RootLayout() {
   return (
-    <SafeAreaProvider>
-      <ShareIntentProvider options={{ resetOnBackground: false }}>
-        <ToastProvider>
-          <RootStack />
-        </ToastProvider>
-      </ShareIntentProvider>
-    </SafeAreaProvider>
+    // GestureHandlerRootView must be the outermost view: the save sheet's
+    // pan-down-to-close gesture only reaches the handler when it is rooted here.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        {/* Kept as the outermost sheet host so /save (or any future route) can
+            switch to BottomSheetModal without touching this file. The POC sheet
+            itself is rendered in-page (see app/save.tsx for why). */}
+        <BottomSheetModalProvider>
+          <ShareIntentProvider options={{ resetOnBackground: false }}>
+            <ToastProvider>
+              <RootStack />
+            </ToastProvider>
+          </ShareIntentProvider>
+        </BottomSheetModalProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -52,7 +63,11 @@ function RootStack() {
           name="save"
           options={{
             presentation: "transparentModal",
-            animation: "slide_from_bottom",
+            // The sheet owns its own enter/exit (Reanimated on the UI thread).
+            // Letting the navigator animate a fully transparent window on top of
+            // the feed is what used to flash on Android; with "none" the window
+            // appears in the same frame the backdrop starts fading in.
+            animation: "none",
             gestureEnabled: false,
             contentStyle: { backgroundColor: "transparent" },
           }}

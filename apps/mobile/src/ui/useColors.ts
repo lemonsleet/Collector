@@ -9,6 +9,8 @@ export interface AppColors {
   readonly canvas: string;
   readonly surface: string;
   readonly sunken: string;
+  /** Sheet / image-viewer scrim; includes its own alpha (global.css --c-overlay). */
+  readonly overlay: string;
   readonly ink: string;
   readonly inkMuted: string;
   readonly inkSubtle: string;
@@ -27,6 +29,7 @@ const light: AppColors = {
   canvas: "#F6F6F7",
   surface: "#FFFFFF",
   sunken: "#EFEFF2",
+  overlay: "rgba(26,26,30,0.40)",
   ink: "#1A1A1E",
   inkMuted: "#55555E",
   inkSubtle: "#65656F",
@@ -45,6 +48,7 @@ const dark: AppColors = {
   canvas: "#0E0E10",
   surface: "#1A1A1E",
   sunken: "#26262B",
+  overlay: "rgba(0,0,0,0.60)",
   ink: "#F2F2F4",
   inkMuted: "#B4B4BC",
   inkSubtle: "#9A9AA4",

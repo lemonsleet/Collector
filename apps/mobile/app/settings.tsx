@@ -6,10 +6,12 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { enqueuePendingSummaries } from "../src/data/ingest";
+import { t } from "../src/i18n/copy";
 import { writeSendToProvider } from "../src/platform/secureStore";
 import { useAiConfigStore } from "../src/state/aiStore";
 import { IconButton, SectionHeader, SettingsRow } from "../src/ui/components";
-import { layout } from "../src/ui/tokens";
+import { Button } from "../src/ui/components/ui/button";
+import { hitSlop, layout } from "../src/ui/tokens";
 import { useToast } from "../src/ui/toast";
 import { useColors } from "../src/ui/useColors";
 
@@ -105,13 +107,19 @@ export default function SettingsScreen() {
         </View>
         <Text className="mt-2 text-meta text-ink-subtle">关闭后只保存，不生成摘要。</Text>
         {failure !== null ? (
-          <Pressable
-            accessibilityRole="button"
+          // Evidence that the reusables Button lands on the existing tokens: the
+          // link variant contributes no box, textClassName keeps meta/danger, so
+          // this renders exactly like the plain Pressable it replaced.
+          <Button
+            variant="link"
+            size="none"
+            className="mt-1 self-start"
+            textClassName="text-meta text-danger"
+            hitSlop={hitSlop}
             onPress={() => void refresh()}
-            className="mt-1 self-start active:opacity-70"
           >
-            <Text className="text-meta text-danger">读取失败 · 重试</Text>
-          </Pressable>
+            {t.settings.readFailedRetry}
+          </Button>
         ) : null}
 
         <SectionHeader title="数据" className="mt-6" />

@@ -1,6 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, useColorScheme } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
+import { t } from "../../i18n/copy";
 import { elevationFor, layout } from "../tokens";
 import { useColors } from "../useColors";
 
@@ -10,15 +12,29 @@ interface FabProps {
   readonly label?: string;
 }
 
-export function Fab({ onPress, bottom, label = "粘贴链接" }: FabProps) {
+/**
+ * Press feedback now runs on the UI thread (Reanimated), so the scale starts on
+ * the same frame as the touch instead of waiting for a JS-thread state update.
+ *
+ * Spring: damping 20 / stiffness 320 / mass 0.55 -> zeta ~= 0.75, i.e. crisply
+ * damped with a barely visible overshoot (the SPEC calls springs bounce-y, so
+ * keep it near-critical). The active background is kept on top: color still
+ * changes (SPEC 7 allowed press feedback), the scale is the new part.
+ */
+const PRESSED_SCALE = 0.94;
+const PRESS_SPRING = { damping: 20, stiffness: 320, mass: 0.55 };
+
+export function Fab({ onPress, bottom, label = t.fab.label }: FabProps) {
   const colors = useColors();
   const dark = useColorScheme() === "dark";
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
+    <Animated.View
       style={[
         {
           position: "absolute",
@@ -29,10 +45,23 @@ export function Fab({ onPress, bottom, label = "粘贴链接" }: FabProps) {
           zIndex: 10,
         },
         elevationFor("float", dark),
+        animatedStyle,
       ]}
-      className="items-center justify-center rounded-full bg-accent active:bg-accent-pressed"
     >
-      <Ionicons name="add" size={28} color={colors.inkInverse} />
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        onPressIn={() => {
+          scale.value = withSpring(PRESSED_SCALE, PRESS_SPRING);
+        }}
+        onPressOut={() => {
+          scale.value = withSpring(1, PRESS_SPRING);
+        }}
+        className="h-full w-full items-center justify-center rounded-full bg-accent active:bg-accent-pressed"
+      >
+        <Ionicons name="add" size={28} color={colors.inkInverse} />
+      </Pressable>
+    </Animated.View>
   );
 }

@@ -1,26 +1,27 @@
 import { canonicalizeUrl, extractUrlFromShareText, type Platform } from "@collector/core";
+import BottomSheet, {
+  BottomSheetBackdrop,
+  BottomSheetScrollView,
+  type BottomSheetBackdropProps,
+} from "@gorhom/bottom-sheet";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform as RNPlatform,
-  Pressable,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { BackHandler, Pressable, Text, View } from "react-native";
+import type { TextInput } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ingest } from "../src/data/ingest";
 import { shortLinkHttpClient } from "../src/data/http";
+import { t } from "../src/i18n/copy";
 import { useIsOffline } from "../src/state/network";
-import { Button } from "../src/ui/components/Button";
 import { OfflineBanner } from "../src/ui/components/OfflineBanner";
 import { PlatformChip } from "../src/ui/components/PlatformChip";
 import { TextField } from "../src/ui/components/TextField";
+import { Button } from "../src/ui/components/ui/button";
 import { shortUrl } from "../src/ui/format";
+import { hitSlop, layout } from "../src/ui/tokens";
 import { useColors } from "../src/ui/useColors";
 
 interface Preview {
@@ -36,10 +37,34 @@ interface Feedback {
 
 const NOTE_MIN_CHARS = 10;
 
+/**
+ * P5 as a real bottom sheet.
+ *
+ * The route stays /save with presentation: "transparentModal" (SCREENS §P5) so
+ * the Feed underneath stays mounted and visible behind the scrim. The sheet is
+ * an in-page BottomSheet rather than a BottomSheetModal on purpose: a
+ * BottomSheetModal mounts its own native Modal window on top of this transparent
+ * route window, i.e. two composite layers for one sheet — the same class of
+ * Android transparent-window flash this POC is fixing. In-page, everything the
+ * user sees (scrim + surface) lives in the single window the route already owns,
+ * and the navigator animation is turned off in app/_layout.tsx so the sheet is
+ * the only thing that moves.
+ */
+const SNAP_POINTS = ["55%"];
+/** SPEC radius.xl (sheet top corners). */
+const SHEET_RADIUS = 16;
+/** Let the entrance settle before the keyboard opens (autoFocus on mount races it). */
+const FOCUS_FALLBACK_MS = 400;
+/**
+ * Safety net if the sheet never reports its closed state. The library's own
+ * close animation is 250 ms (Android timing) / a fast spring (iOS), so 600 ms
+ * only fires when onChange(-1) is genuinely missed.
+ */
+const CLOSE_FALLBACK_MS = 600;
+
 export default function SaveScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const colors = useColors();
   const offline = useIsOffline();
 
@@ -48,6 +73,14 @@ export default function SaveScreen() {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const sheetRef = useRef<BottomSheet>(null);
+  const inputRef = useRef<TextInput>(null);
+  const focusedOnce = useRef(false);
+  /** Navigation to run once the sheet has finished closing. */
+  const pendingNav = useRef<(() => void) | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const navigated = useRef(false);
 
   const trimmed = text.trim();
   const candidate = extractUrlFromShareText(trimmed);
@@ -68,10 +101,10 @@ export default function SaveScreen() {
       setPreview(null);
       setDuplicateId(null);
       if (trimmed.length < NOTE_MIN_CHARS) {
-        setFeedback({ text: "这看起来不是链接", tone: "error" });
+        setFeedback({ text: t.save.notALink, tone: "error" });
       } else {
         setFeedback({
-          text: "这看起来不是链接，要存成笔记吗？",
+          text: t.save.notALinkQuestion,
           tone: "info",
           action: "note",
         });
@@ -97,7 +130,7 @@ export default function SaveScreen() {
             return;
           }
           setPreview(null);
-          setFeedback({ text: "这看起来不是链接", tone: "error" });
+          setFeedback({ text: t.save.notALink, tone: "error" });
         }
       })();
     }, 300);
@@ -108,17 +141,111 @@ export default function SaveScreen() {
     };
   }, [candidate, trimmed]);
 
-  const close = (): void => {
+  const goBack = useCallback((): void => {
+    if (navigated.current) {
+      return;
+    }
+    navigated.current = true;
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace("/");
     }
-  };
+  }, [router]);
 
-  const openItem = (id: string): void => {
-    router.replace({ pathname: "/item/[id]", params: { id } });
-  };
+  const openItem = useCallback(
+    (id: string): void => {
+      if (navigated.current) {
+        return;
+      }
+      navigated.current = true;
+      router.replace({ pathname: "/item/[id]", params: { id } });
+    },
+    [router],
+  );
+
+  /** Run the queued navigation exactly once, however the close was triggered. */
+  const runPendingNav = useCallback((): void => {
+    if (closeTimer.current !== null) {
+      clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+    const next = pendingNav.current ?? goBack;
+    pendingNav.current = null;
+    next();
+  }, [goBack]);
+
+  /**
+   * Ask the sheet to close and hand navigation to runPendingNav. Closing first
+   * (instead of popping the route) is what keeps the exit animated: the sheet
+   * slides down over the Feed, then the transparent route is popped.
+   */
+  const requestClose = useCallback(
+    (after?: () => void): void => {
+      if (pendingNav.current !== null) {
+        // Already closing: a late save result may still upgrade "back to Feed"
+        // into "open the item", which keeps the old close-then-navigate parity.
+        if (after !== undefined) {
+          pendingNav.current = after;
+        }
+        return;
+      }
+      pendingNav.current = after ?? goBack;
+      sheetRef.current?.close();
+      if (closeTimer.current === null) {
+        closeTimer.current = setTimeout(() => {
+          closeTimer.current = null;
+          runPendingNav();
+        }, CLOSE_FALLBACK_MS);
+      }
+    },
+    [goBack, runPendingNav],
+  );
+
+  // Focus after the entrance. onChange(0) fires when the sheet settles at its
+  // snap point; the timer below covers the case where it never reports one.
+  const focusInput = useCallback((): void => {
+    if (focusedOnce.current) {
+      return;
+    }
+    focusedOnce.current = true;
+    inputRef.current?.focus();
+  }, []);
+
+  const handleChange = useCallback(
+    (index: number): void => {
+      if (index === -1) {
+        runPendingNav();
+        return;
+      }
+      focusInput();
+    },
+    [focusInput, runPendingNav],
+  );
+
+  useEffect(() => {
+    const timer = setTimeout(focusInput, FOCUS_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [focusInput]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimer.current !== null) {
+        clearTimeout(closeTimer.current);
+        closeTimer.current = null;
+      }
+    };
+  }, []);
+
+  // Android hardware back = cancel: close the sheet first so the exit animates,
+  // instead of letting the navigator pop the transparent route instantly.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      requestClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [requestClose]);
 
   const onSave = async (): Promise<void> => {
     if (preview === null || saving) {
@@ -136,13 +263,13 @@ export default function SaveScreen() {
       });
       if (result.duplicated) {
         setDuplicateId(result.item.id);
-        setFeedback({ text: "已在收藏里", tone: "info", action: "view" });
+        setFeedback({ text: t.save.alreadySaved, tone: "info", action: "view" });
         setSaving(false);
         return;
       }
-      openItem(result.item.id);
+      requestClose(() => openItem(result.item.id));
     } catch {
-      setFeedback({ text: "没存上（E_DB）· 重试", tone: "error", action: "retry" });
+      setFeedback({ text: t.save.saveFailed, tone: "error", action: "retry" });
       setSaving(false);
     }
   };
@@ -155,9 +282,9 @@ export default function SaveScreen() {
     setFeedback(null);
     try {
       const result = await ingest({ kind: "note", text: trimmed, origin: "manual" });
-      openItem(result.item.id);
+      requestClose(() => openItem(result.item.id));
     } catch {
-      setFeedback({ text: "没存上（E_DB）· 重试", tone: "error", action: "retry" });
+      setFeedback({ text: t.save.saveFailed, tone: "error", action: "retry" });
       setSaving(false);
     }
   };
@@ -166,14 +293,14 @@ export default function SaveScreen() {
     try {
       const value = await Clipboard.getStringAsync();
       if (value.trim().length === 0) {
-        setFeedback({ text: "剪贴板里没有链接", tone: "error" });
+        setFeedback({ text: t.save.clipboardEmpty, tone: "error" });
         return;
       }
       setFeedback(null);
       setDuplicateId(null);
       setText(value.trim());
     } catch {
-      setFeedback({ text: "剪贴板里没有链接", tone: "error" });
+      setFeedback({ text: t.save.clipboardEmpty, tone: "error" });
     }
   };
 
@@ -184,7 +311,7 @@ export default function SaveScreen() {
     if (feedback.action === "note") {
       void onSaveNote();
     } else if (feedback.action === "view" && duplicateId !== null) {
-      openItem(duplicateId);
+      requestClose(() => openItem(duplicateId));
     } else if (feedback.action === "retry") {
       if (preview === null) {
         void onSaveNote();
@@ -196,37 +323,65 @@ export default function SaveScreen() {
 
   const canSave = preview !== null && !saving;
 
-  return (
-    <View className="flex-1 justify-end">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="取消"
-        onPress={close}
-        className="absolute inset-0 bg-overlay"
+  const renderBackdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <BottomSheetBackdrop
+        {...props}
+        appearsOnIndex={0}
+        disappearsOnIndex={-1}
+        // The scrim animates with the sheet position (UI thread); opacity is left
+        // at 1 because the alpha already lives in the overlay token.
+        opacity={1}
+        pressBehavior="none"
+        onPress={() => requestClose()}
+        style={{ backgroundColor: colors.overlay }}
+        accessibilityLabel={t.common.close}
       />
+    ),
+    [colors.overlay, requestClose],
+  );
 
-      <KeyboardAvoidingView
-        behavior={RNPlatform.OS === "ios" ? "padding" : "height"}
-        style={{ width: "100%" }}
+  return (
+    <View className="flex-1" accessibilityViewIsModal>
+      <BottomSheet
+        ref={sheetRef}
+        index={0}
+        snapPoints={SNAP_POINTS}
+        enableDynamicSizing={false}
+        enablePanDownToClose
+        animateOnMount
+        topInset={insets.top}
+        // Following the keyboard is the library's job now: the old
+        // KeyboardAvoidingView (Android "height" / iOS "padding") is gone.
+        keyboardBehavior="interactive"
+        keyboardBlurBehavior="restore"
+        android_keyboardInputMode="adjustResize"
+        enableBlurKeyboardOnGesture
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{
+          backgroundColor: colors.surface,
+          borderTopLeftRadius: SHEET_RADIUS,
+          borderTopRightRadius: SHEET_RADIUS,
+        }}
+        handleIndicatorStyle={{ backgroundColor: colors.line, width: 36, height: 4 }}
+        onChange={handleChange}
       >
-        <View
-          className="rounded-t-xl bg-surface px-4"
-          style={{
-            minHeight: Math.round(height * 0.45),
-            maxHeight: Math.round(height * 0.85),
+        <BottomSheetScrollView
+          contentContainerStyle={{
+            paddingHorizontal: layout.pagePadding,
             paddingBottom: insets.bottom + 16,
           }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          <View className="mt-2 h-1 w-9 self-center rounded-full bg-line" />
-
           {offline ? (
             <View className="mt-2 overflow-hidden rounded-md">
-              <OfflineBanner variant="offline" text="离线 · 仍可本地保存" />
+              <OfflineBanner variant="offline" text={t.save.offlineBanner} />
             </View>
           ) : null}
 
-          <Text className="mt-4 text-heading text-ink" accessibilityRole="header">
-            粘贴链接
+          <Text className="mt-2 text-heading text-ink" accessibilityRole="header">
+            {t.save.title}
           </Text>
 
           <View className="mt-4">
@@ -238,22 +393,30 @@ export default function SaveScreen() {
                 setDuplicateId(null);
                 setFeedback(null);
               }}
-              placeholder="粘贴 B站 / YouTube / 网页链接"
-              autoFocus
+              placeholder={t.save.placeholder}
+              inputRef={inputRef}
               minHeight={96}
-              accessibilityLabel="链接"
+              accessibilityLabel={t.save.inputLabel}
             />
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          {/* asChild keeps this row's own layout while reusing the button's
+              press/semantics contract (Slot merges the classNames). */}
+          <Button
+            variant="link"
+            size="none"
+            asChild
+            hitSlop={hitSlop}
             onPress={() => void onReadClipboard()}
-            className="mt-2 h-11 flex-row items-center self-start active:opacity-70"
           >
-            <Ionicons name="clipboard-outline" size={20} color={colors.accent} />
-            <Text className="ml-2 text-label text-accent">读取剪贴板</Text>
-          </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              className="mt-2 h-11 flex-row items-center self-start"
+            >
+              <Ionicons name="clipboard-outline" size={20} color={colors.accent} />
+              <Text className="ml-2 text-label text-accent">{t.save.readClipboard}</Text>
+            </Pressable>
+          </Button>
 
           {preview !== null ? (
             <View className="mt-2 h-5 flex-row items-center">
@@ -282,14 +445,15 @@ export default function SaveScreen() {
                   {feedback.text}
                 </Text>
                 {feedback.action !== undefined ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  <Button
+                    variant="link"
+                    size="none"
+                    className="ml-2"
+                    hitSlop={hitSlop}
                     onPress={runFeedbackAction}
-                    className="ml-2 active:opacity-70"
                   >
-                    <Text className="text-label text-accent">{feedbackActionLabel(feedback)}</Text>
-                  </Pressable>
+                    {feedbackActionLabel(feedback)}
+                  </Button>
                 ) : null}
               </View>
             </View>
@@ -297,29 +461,28 @@ export default function SaveScreen() {
 
           <View className="mt-4 flex-row gap-3">
             <View className="flex-1">
-              <Button label="取消" variant="secondary" onPress={close} />
+              <Button variant="secondary" onPress={() => requestClose()}>
+                {t.common.cancel}
+              </Button>
             </View>
             <View className="flex-1">
-              <Button
-                label={saving ? "保存中" : "保存"}
-                onPress={() => void onSave()}
-                disabled={!canSave}
-                loading={saving}
-              />
+              <Button onPress={() => void onSave()} disabled={!canSave} loading={saving}>
+                {saving ? t.common.saving : t.common.save}
+              </Button>
             </View>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </BottomSheetScrollView>
+      </BottomSheet>
     </View>
   );
 }
 
 function feedbackActionLabel(feedback: Feedback): string {
   if (feedback.action === "note") {
-    return "改为保存为笔记";
+    return t.save.saveAsNote;
   }
   if (feedback.action === "view") {
-    return "查看那条";
+    return t.common.viewItem;
   }
-  return "重试";
+  return t.common.retry;
 }

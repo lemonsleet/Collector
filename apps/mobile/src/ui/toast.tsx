@@ -9,7 +9,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { AccessibilityInfo, Animated, Platform, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, Text, View } from "react-native";
+import Animated, {
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { motion } from "./tokens";
@@ -40,6 +47,12 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 const DEFAULT_DURATION_MS = 5_000;
 
+/** SPEC 7 motion.base: 180 ms, bezier(0.2, 0, 0, 1). */
+const EASING = Easing.bezier(0.2, 0, 0, 1);
+
+/** Toast enters from translateY(12) with opacity 0 (SPEC 7 whitelist #2). */
+const ENTER_OFFSET = 12;
+
 function iconFor(
   kind: ToastKind,
 ): "checkmark-circle" | "information-circle" | "trash" | "alert-circle" {
@@ -61,10 +74,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const reduceMotion = useReduceMotion();
   const [toast, setToast] = useState<ToastEntry | null>(null);
   const [visible, setVisible] = useState(false);
-  const translateY = useRef(new Animated.Value(12)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
+
+  // One 0..1 progress drives both properties, so enter and exit can never drift
+  // apart: 0 = off-screen + transparent, 1 = in place + opaque.
+  const progress = useSharedValue(0);
+
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nextId = useRef(0);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateY: (1 - progress.value) * ENTER_OFFSET }],
+  }));
 
   const clearTimer = useCallback(() => {
     if (timer.current !== null) {
@@ -73,27 +94,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const unmount = useCallback(() => {
+    setToast(null);
+    setVisible(false);
+  }, []);
+
   const hide = useCallback(() => {
     clearTimer();
     if (reduceMotion) {
-      translateY.setValue(0);
-      opacity.setValue(0);
-      setToast(null);
-      setVisible(false);
+      progress.value = 0;
+      unmount();
       return;
     }
-    Animated.parallel([
-      Animated.timing(translateY, {
-        toValue: 12,
-        duration: motion.base,
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacity, { toValue: 0, duration: motion.base, useNativeDriver: true }),
-    ]).start(() => {
-      setToast(null);
-      setVisible(false);
-    });
-  }, [clearTimer, opacity, reduceMotion, translateY]);
+    progress.value = withTiming(
+      0,
+      { duration: motion.base, easing: EASING },
+      (finished?: boolean) => {
+        "worklet";
+        if (finished) {
+          runOnJS(unmount)();
+        }
+      },
+    );
+  }, [clearTimer, progress, reduceMotion, unmount]);
 
   const show = useCallback(
     (options: ToastOptions) => {
@@ -102,24 +125,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       setToast({ ...options, id: nextId.current });
       setVisible(true);
 
-      translateY.setValue(reduceMotion ? 0 : 12);
-      opacity.setValue(0);
-      Animated.parallel([
-        Animated.timing(translateY, {
-          toValue: 0,
-          duration: reduceMotion ? 0 : motion.base,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: reduceMotion ? 0 : motion.base,
-          useNativeDriver: true,
-        }),
-      ]).start();
+      // Restart from the off state so a replacing toast re-enters instead of
+      // snapping (same behaviour as the previous JS-thread version).
+      progress.value = 0;
+      progress.value = reduceMotion
+        ? 1
+        : withTiming(1, { duration: motion.base, easing: EASING });
 
       timer.current = setTimeout(() => hide(), options.durationMs ?? DEFAULT_DURATION_MS);
     },
-    [clearTimer, hide, opacity, reduceMotion, translateY],
+    [clearTimer, hide, progress, reduceMotion],
   );
 
   useEffect(() => {
@@ -148,33 +163,34 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           pointerEvents="box-none"
           style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 16, zIndex: 20 }}
         >
-          <Animated.View
-            style={{ transform: [{ translateY }], opacity }}
-            className="mx-4 flex-row items-center rounded-lg bg-ink px-4"
-            accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-          >
-            <View style={{ minHeight: 48 }} className="flex-1 flex-row items-center py-2">
-              <Ionicons name={iconFor(toast.kind)} size={20} color={colors.inkInverse} />
-              <Text className="ml-2 flex-1 text-label text-ink-inverse" numberOfLines={2}>
-                {toast.text}
-              </Text>
+          <Animated.View style={animatedStyle}>
+            <View
+              className="mx-4 flex-row items-center rounded-lg bg-ink px-4"
+              accessibilityLiveRegion="polite"
+              accessibilityRole="alert"
+            >
+              <View style={{ minHeight: 48 }} className="flex-1 flex-row items-center py-2">
+                <Ionicons name={iconFor(toast.kind)} size={20} color={colors.inkInverse} />
+                <Text className="ml-2 flex-1 text-label text-ink-inverse" numberOfLines={2}>
+                  {toast.text}
+                </Text>
+              </View>
+              {toast.actionLabel !== undefined && toast.onAction !== undefined ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={toast.actionLabel}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  onPress={() => {
+                    const action = toast.onAction;
+                    hide();
+                    action?.();
+                  }}
+                  className="ml-2 active:opacity-70"
+                >
+                  <Text className="text-label text-accent-inverse">{toast.actionLabel}</Text>
+                </Pressable>
+              ) : null}
             </View>
-            {toast.actionLabel !== undefined && toast.onAction !== undefined ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={toast.actionLabel}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                onPress={() => {
-                  const action = toast.onAction;
-                  hide();
-                  action?.();
-                }}
-                className="ml-2 active:opacity-70"
-              >
-                <Text className="text-label text-accent-inverse">{toast.actionLabel}</Text>
-              </Pressable>
-            ) : null}
           </Animated.View>
         </View>
       ) : null}
