@@ -178,23 +178,27 @@
 
 ---
 
-## 阶段 6：模块开发 【V1 范围人工门禁】
+## 阶段 6：模块开发 【V1 范围已确认】
 
-| # | 任务 | Owner | 文件所有权 | 状态 | 依赖 |
-|---|---|---|---|---|---|
-| 6.1 | M0：FTS5 中文检索验证 | DEV | `packages/core/src/search/` | todo | 5.4 |
-| 6.2 | M0：Android 分享接收 | DEV | `apps/mobile/src/platform/` | todo | 5.1 |
-| 6.3 | M0：B站解析器（不含弹幕） | DEV | `packages/core/src/parsers/bilibili/` | todo | 5.2 |
-| 6.4 | M0：YouTube 解析器 | DEV | `packages/core/src/parsers/youtube/` | todo | 5.2 |
-| 6.5 | M0：DeepSeek Provider + 结构化输出 | DEV | `packages/core/src/ai/` | todo | 5.2 |
-| 6.6 | M0：B站二维码登录端到端 | DEV | `packages/core/src/auth/bilibili/` | todo | 5.2 |
-| 6.7 | M1：数据层 + 仓储 + Feed + 详情 | DEV | `apps/mobile/src/` | todo | 6.1–6.3 |
-| 6.8 | M1：手动分类标签 + 搜索 UI | DEV | `apps/mobile/app/` | todo | 6.7, 4.3 |
-| 6.9 | M2：AI 队列 + 校验 + 降级 | DEV | `packages/core/src/ai/` | todo | 6.5 |
-| 6.10 | M3：平台收藏夹视图 + 用户收藏夹 + 筛选 | DEV | `apps/mobile/app/` | todo | 6.7 |
-| 6.11 | M3：导出备份 | DEV | `packages/core/src/export/` | todo | 6.7 |
-| 6.12 | M4：YouTube OAuth 同步 | DEV | `packages/core/src/sync/youtube/` | todo | 6.4 |
-| 6.13 | M4：B站 fav 同步 + 增量游标 | DEV | `packages/core/src/sync/bilibili/` | todo | 6.6 |
+> 按 M1 的四个切片推进（旧的 6.1–6.13 技术里程碑编号已废弃，避免与 M0–M3 交付批次混名）。
+
+| 切片 | 内容 | Owner | 状态 | 真机验证 |
+|---|---|---|---|---|
+| **A 能存能看** | 分享接收 + 粘贴 + 解析器（B站/YouTube/网页/图片）+ Feed + 详情（含备注/删除撤销） | DEV | ✅ done | ✅ 分享 B站 链接 → 卡片带真实标题 |
+| **B 能搜** | 全文搜索（1–2 字 LIKE / ≥3 字 FTS）+ 命中高亮 + 无结果引导 | DEV | 🔄 doing | 待验证：搜「字幕」（2 字）与「字幕君」（3 字） |
+| **C 能懂** | AI 摘要 + 可信度角标 + 设置页 + AI 配置页 | DEV | ⏳ todo | — |
+| **D 能带走** | 导出 JSON（含 `schemaVersion`）+ 空库导出 + 取消不留残文件 | DEV | ⏳ todo | — |
+
+**M1 之外的（不在本轮）**：分类标签、收藏夹、批量编辑、筛选、JSON 导入、回收站、账号同步。
+
+**A 切片带入的已知缺口**（转入 B/C/D 或阶段 7 处理）
+
+| # | 缺口 | 计划 |
+|---|---|---|
+| 1 | 冷启动不恢复 pending enrich | C 切片补（队列是 AI 的前置） |
+| 2 | 离线短链去重边界（AC-13 边缘） | 阶段 7 补用例 |
+| 3 | Feed 只取最近 100 条、无分页 | B 切片顺带接 cursor |
+| 4 | 图片未生成缩略图 | 阶段 7 优化项 |
 
 ---
 
