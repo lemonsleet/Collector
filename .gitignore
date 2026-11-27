@@ -50,3 +50,11 @@ pnpm-debug.log*
 
 # DSH 会话与临时文件
 .dsh/
+
+# 构建调试产物（阶段 6 排查用，不入库）
+apps/mobile/al.json
+apps/mobile/al.err
+apps/mobile/autolink*.json
+apps/mobile/*.log
+apps/mobile/dist/
+apps/mobile/android/build*.log
