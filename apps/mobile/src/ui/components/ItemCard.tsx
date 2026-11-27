@@ -25,6 +25,11 @@ interface ItemCardProps {
   readonly platform: Platform;
   readonly savedAt: number;
   readonly onPress: () => void;
+  /**
+   * Optional secondary gesture. The Feed uses it to enter batch selection; the
+   * card itself does not change appearance for it.
+   */
+  readonly onLongPress?: () => void;
   readonly onConfigureAi?: () => void;
   readonly className?: string;
 }
@@ -55,6 +60,7 @@ export function ItemCard({
   platform,
   savedAt,
   onPress,
+  onLongPress,
   onConfigureAi,
   className,
 }: ItemCardProps) {
@@ -75,6 +81,7 @@ export function ItemCard({
         title + "，" + label + "，" + relativeTime(savedAt) + "，" + statePhrase(state)
       }
       onPress={onPress}
+      onLongPress={onLongPress}
       style={[{ minHeight: layout.cardHeight }, elevationFor("card", dark)]}
       className={
         "flex-row rounded-xl border border-line bg-surface p-3 active:opacity-70 " +

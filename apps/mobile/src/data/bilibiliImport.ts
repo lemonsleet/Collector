@@ -87,6 +87,12 @@ export interface BilibiliImportRun {
   readonly message: string | null;
   readonly startedAt: number;
   readonly finishedAt: number | null;
+  /**
+   * Item ids this batch ingested (new rows and already-present ones), in ingest
+   * order. The result page turns "add this batch to my categories" into one
+   * folder_items write, so the ids must survive even after the run is done.
+   */
+  readonly itemIds: readonly string[];
 }
 
 interface RunState {
@@ -107,6 +113,7 @@ interface RunState {
   message: string | null;
   startedAt: number;
   finishedAt: number | null;
+  itemIds: string[];
 }
 
 /** Progress updates are throttled; page boundaries force one through. */
@@ -138,6 +145,7 @@ export function createBilibiliImportRun(targets: readonly ImportFolderTarget[]):
     message: null,
     startedAt: Date.now(),
     finishedAt: null,
+    itemIds: [],
   };
 }
 
@@ -153,6 +161,11 @@ export interface BilibiliImportSeed {
   readonly failed: readonly ImportFailure[];
   readonly pagesFetched: number;
   readonly startedAt: number;
+  /**
+   * Batch membership collected by an earlier run; kept so the result page still
+   * offers the whole batch after a resume.
+   */
+  readonly itemIds: readonly string[];
 }
 
 /** Targets for "继续导入": the current folder from its resume page, then the rest. */
@@ -211,6 +224,7 @@ export async function runBilibiliImport(
           message: null,
           startedAt: seed.startedAt,
           finishedAt: null,
+          itemIds: [...seed.itemIds],
         };
 
   let lastPublish = 0;
@@ -286,6 +300,11 @@ export async function runBilibiliImport(
           state.duplicated += 1;
         } else {
           state.succeeded += 1;
+        }
+        // A deduped row is still part of this batch: the user asked to import it,
+        // so it must be selectable for batch categorization too.
+        if (!state.itemIds.includes(result.item.id)) {
+          state.itemIds.push(result.item.id);
         }
         if (item.invalid) {
           state.invalid += 1;
@@ -412,6 +431,8 @@ export interface RetryFailuresResult {
   readonly duplicated: number;
   readonly invalid: number;
   readonly failed: readonly ImportFailure[];
+  /** Ids recovered by this retry, so the batch stays complete for categorization. */
+  readonly itemIds: readonly string[];
 }
 
 /** Retry only the failed rows; successful imports are never touched. */
@@ -422,6 +443,7 @@ export async function retryFailedImports(
   let duplicated = 0;
   let invalid = 0;
   const failed: ImportFailure[] = [];
+  const itemIds: string[] = [];
 
   for (const failure of failures) {
     try {
@@ -434,11 +456,14 @@ export async function retryFailedImports(
       if (failure.item.invalid) {
         invalid += 1;
       }
+      if (!itemIds.includes(result.item.id)) {
+        itemIds.push(result.item.id);
+      }
     } catch (cause) {
       failed.push({ ...failure, reason: describe(cause) });
     }
   }
-  return { succeeded, duplicated, invalid, failed };
+  return { succeeded, duplicated, invalid, failed, itemIds };
 }
 
 function importInputFor(item: ImportedItem, mediaId: string): IngestImportedInput {
@@ -484,6 +509,7 @@ function toState(run: BilibiliImportRun): RunState {
     message: run.message,
     startedAt: run.startedAt,
     finishedAt: run.finishedAt,
+    itemIds: [...run.itemIds],
   };
 }
 
@@ -506,6 +532,7 @@ function snapshot(state: RunState): BilibiliImportRun {
     message: state.message,
     startedAt: state.startedAt,
     finishedAt: state.finishedAt,
+    itemIds: [...state.itemIds],
   };
 }
 

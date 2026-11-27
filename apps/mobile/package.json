@@ -46,7 +46,8 @@
     "web": "expo start --web",
     "postinstall": "patch-package",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint --config ../../eslint.config.mjs ."
+    "lint": "eslint --config ../../eslint.config.mjs .",
+    "test": "vitest run"
   },
   "private": true
 }

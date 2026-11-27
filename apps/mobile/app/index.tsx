@@ -4,22 +4,29 @@ import {
   type Platform,
   type Snippet,
 } from "@collector/core";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BackHandler, FlatList, Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../src/data/changeBus";
+import { addItemsToFolders, createFolder } from "../src/data/folderRepo";
 import { search, type SearchResult } from "../src/data/itemRepo";
 import { t } from "../src/i18n/copy";
 import { useAiConfigStore } from "../src/state/aiStore";
 import { useFeedStore } from "../src/state/feedStore";
+import { useFolderStore } from "../src/state/folderStore";
 import { useIsOffline } from "../src/state/network";
 import { usePlatformStore } from "../src/state/platformStore";
 import {
   EmptyState,
   ErrorState,
   Fab,
+  Button,
+  FolderFilterChips,
+  FolderNameDialog,
+  FolderPicker,
   IconButton,
   ItemCard,
   OfflineBanner,
@@ -29,6 +36,12 @@ import {
   SkeletonCard,
   type EmptyAction,
 } from "../src/ui/components";
+import { folderNameErrorText } from "../src/ui/folderMessages";
+import {
+  error as hapticError,
+  selection as hapticSelection,
+  success as hapticSuccess,
+} from "../src/ui/haptics";
 import {
   cardState,
   coverSource,
@@ -39,6 +52,7 @@ import {
 } from "../src/ui/itemView";
 import { layout } from "../src/ui/tokens";
 import { useToast } from "../src/ui/toast";
+import { useColors } from "../src/ui/useColors";
 
 /** PRD §7.4 / SCREENS P3: 180 ms debounce, no spinner while a query runs. */
 const SEARCH_DEBOUNCE_MS = 180;
@@ -49,7 +63,8 @@ export default function FeedScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const offline = useIsOffline();
-  const { visible: toastVisible } = useToast();
+  const { visible: toastVisible, show } = useToast();
+  const colors = useColors();
 
   const items = useFeedStore((state) => state.items);
   const status = useFeedStore((state) => state.status);
@@ -60,7 +75,24 @@ export default function FeedScreen() {
   // Platform view (ARCHITECTURE §3.1): one registry id or null for "all".
   const platform = useFeedStore((state) => state.platform);
   const setPlatform = useFeedStore((state) => state.setPlatform);
+  // User axis (PRODUCT-REVIEW §8): combines with platform via AND in SQL.
+  const folderId = useFeedStore((state) => state.folderId);
+  const setFolder = useFeedStore((state) => state.setFolder);
+  const clearFilters = useFeedStore((state) => state.clearFilters);
+  const visibleCount = useFeedStore((state) => state.visibleCount);
   const platformDefs = usePlatformStore((state) => state.defs);
+
+  const folders = useFolderStore((state) => state.folders);
+  const foldersLoaded = useFolderStore((state) => state.hasLoaded);
+  const refreshFolders = useFolderStore((state) => state.refresh);
+  const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+
+  // Batch selection (PRD P11, minimal slice): the acceptance flow adds many
+  // items to a category at once; long-press starts it, the header "选择" button
+  // is the discoverable entry.
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [batchPickerOpen, setBatchPickerOpen] = useState(false);
 
   // P6 is behind the gear; the "配置 AI" affordance only appears when AI is
   // known to be unconfigured (null = still reading, so no flicker).
@@ -102,12 +134,107 @@ export default function FeedScreen() {
     void load();
   }, [load]);
 
-  // Refresh on every focus so a key saved in P7 is reflected on the way back.
+  // Refresh on every focus so a key saved in P7 is reflected on the way back,
+  // and so a category created on the manage page shows up in the chips.
   useFocusEffect(
     useCallback(() => {
       void refreshAiConfig();
-    }, [refreshAiConfig]),
+      void refreshFolders();
+    }, [refreshAiConfig, refreshFolders]),
   );
+
+  // A category deleted elsewhere must not leave the feed filtered by an id that
+  // no longer has a chip; once the list is known, drop the stale filter.
+  useEffect(() => {
+    if (!foldersLoaded || folderId === null) {
+      return;
+    }
+    if (!folders.some((folder) => folder.id === folderId)) {
+      void setFolder(null);
+    }
+  }, [folderId, folders, foldersLoaded, setFolder]);
+
+  const onCreateFolder = useCallback(
+    async (name: string): Promise<string | null> => {
+      try {
+        await createFolder(name);
+        hapticSuccess();
+        void refreshFolders({ silent: true });
+        return null;
+      } catch (cause) {
+        hapticError();
+        return folderNameErrorText(cause);
+      }
+    },
+    [refreshFolders],
+  );
+
+  const exitSelection = useCallback((): void => {
+    setSelecting(false);
+    setSelectedIds([]);
+    setBatchPickerOpen(false);
+  }, []);
+
+  const beginSelection = useCallback((id: string): void => {
+    hapticSelection();
+    setSelecting(true);
+    setSelectedIds([id]);
+  }, []);
+
+  const toggleSelected = useCallback((id: string): void => {
+    hapticSelection();
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+    );
+  }, []);
+
+  /**
+   * One transaction for the whole batch: either every link lands or none does.
+   * Ids are the exact selection, so a later filter change cannot widen the write.
+   */
+  const onConfirmBatch = useCallback(
+    async (folderIds: string[]): Promise<boolean> => {
+      if (selectedIds.length === 0) {
+        return false;
+      }
+      if (folderIds.length === 0) {
+        show({ kind: "already", text: t.selection.pickOne });
+        return false;
+      }
+      try {
+        await addItemsToFolders(folderIds, selectedIds);
+        hapticSuccess();
+        show({ kind: "saved", text: t.selection.added(selectedIds.length) });
+        exitSelection();
+        return true;
+      } catch {
+        hapticError();
+        show({
+          kind: "failed",
+          text: t.folders.addFailed,
+          actionLabel: t.common.retry,
+          onAction: () => void onConfirmBatch(folderIds),
+        });
+        return false;
+      }
+    },
+    [selectedIds, exitSelection, show],
+  );
+
+  const choosePlatform = (next: Platform | null): void => {
+    exitSelection();
+    void setPlatform(next);
+  };
+
+  const chooseFolder = (next: string | null): void => {
+    exitSelection();
+    void setFolder(next);
+  };
+
+  const clearAllFilters = (): void => {
+    exitSelection();
+    void clearFilters();
+  };
 
   const configureAi = useCallback((): void => {
     router.push("/settings/ai");
@@ -196,6 +323,21 @@ export default function FeedScreen() {
     }, [searchActive]),
   );
 
+  // Back leaves batch selection first, matching search mode; without this the
+  // hardware back button would leave the app from a half-finished selection.
+  useFocusEffect(
+    useCallback(() => {
+      if (!selecting) {
+        return undefined;
+      }
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        exitSelection();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [selecting, exitSelection]),
+  );
+
   const typedRoute = buildSearchQuery(query);
   const settledRoute = buildSearchQuery(settledQuery);
   const resultsRoute = buildSearchQuery(resultsQuery);
@@ -275,13 +417,29 @@ export default function FeedScreen() {
   const showSkeleton = status === "loading" || (!hasLoaded && items.length === 0);
   const showError = status === "error" && items.length === 0;
   const showEmpty = !showSkeleton && !showError && items.length === 0 && status === "ready";
-  // A filtered view can be empty while the collection is not: that deserves the
-  // platform-specific copy with a way out, not the first-run empty state.
-  const showPlatformEmpty = showEmpty && platform !== null && counts.total > 0;
+  // A filtered view can be empty while the collection is not: that deserves a
+  // way out (clear filters), not the first-run empty state.
+  const filtersActive = platform !== null || folderId !== null;
+  const showFilterEmpty = showEmpty && filtersActive && counts.total > 0;
   const activePlatformLabel = platform === null ? null : platformLabel(platform, platformDefs);
+  const activeFolder = folderId === null ? null : (folders.find((f) => f.id === folderId) ?? null);
+  const filterLabels =
+    activePlatformLabel === null
+      ? activeFolder === null
+        ? []
+        : [activeFolder.name]
+      : activeFolder === null
+        ? [activePlatformLabel]
+        : [activePlatformLabel, activeFolder.name];
+  const filterSummaryText =
+    filterLabels.length === 0
+      ? t.folders.summaryCount(visibleCount)
+      : t.feed.filterSummary(filterLabels, visibleCount);
   // Chips appear with the collection and stay while a filter is active, so the
   // user can always undo the filter even if the view it produced is empty.
   const showPlatformChips = counts.total > 0 || platform !== null;
+  const showFolderChips =
+    !searchActive && (counts.total > 0 || folders.length > 0 || folderId !== null);
 
   const feedBody: ReactNode = showError ? (
     <ErrorState
@@ -292,19 +450,15 @@ export default function FeedScreen() {
       retry={{ label: "重试", onPress: () => void load() }}
     />
   ) : showEmpty ? (
-    showPlatformEmpty ? (
+    showFilterEmpty ? (
       <EmptyState
         variant="feed"
-        title={t.feed.platformEmptyTitle}
-        description={
-          activePlatformLabel === null
-            ? t.feed.platformEmptyDescription
-            : activePlatformLabel + " · " + t.feed.platformEmptyDescription
-        }
+        title={t.folders.filteredEmptyTitle}
+        description={t.folders.filteredEmptyDescription(filterLabels)}
         actions={[
           {
-            label: t.feed.platformEmptyAction,
-            onPress: () => void setPlatform(null),
+            label: t.feed.clearFilters,
+            onPress: clearAllFilters,
             variant: "primary",
           },
         ]}
@@ -347,23 +501,50 @@ export default function FeedScreen() {
       contentContainerStyle={{
         paddingHorizontal: layout.pagePadding,
         paddingTop: 12,
-        paddingBottom: layout.listBottomPadding,
+        paddingBottom: selecting ? insets.bottom + 96 : layout.listBottomPadding,
       }}
       ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
       keyboardShouldPersistTaps="handled"
-      renderItem={({ item }) => (
-        <ItemCard
-          state={cardState(item)}
-          title={displayTitle(item)}
-          domain={displayDomain(item)}
-          coverUrl={coverSource(item)}
-          summary={item.summary}
-          platform={item.platform}
-          savedAt={item.savedAt}
-          onConfigureAi={aiActionFor(item.platform)}
-          onPress={() => router.push({ pathname: "/item/[id]", params: { id: item.id } })}
-        />
-      )}
+      renderItem={({ item }) => {
+        const checked = selectedIds.includes(item.id);
+        return (
+          <View className="flex-row items-center">
+            {selecting ? (
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked }}
+                accessibilityLabel={displayTitle(item)}
+                onPress={() => toggleSelected(item.id)}
+                className="mr-1 h-11 w-11 items-center justify-center active:opacity-70"
+              >
+                <Ionicons
+                  name={checked ? "checkmark-circle" : "ellipse-outline"}
+                  size={22}
+                  color={checked ? colors.accent : colors.inkSubtle}
+                />
+              </Pressable>
+            ) : null}
+            <View className="flex-1">
+              <ItemCard
+                state={cardState(item)}
+                title={displayTitle(item)}
+                domain={displayDomain(item)}
+                coverUrl={coverSource(item)}
+                summary={item.summary}
+                platform={item.platform}
+                savedAt={item.savedAt}
+                onConfigureAi={selecting ? undefined : aiActionFor(item.platform)}
+                onPress={() =>
+                  selecting
+                    ? toggleSelected(item.id)
+                    : router.push({ pathname: "/item/[id]", params: { id: item.id } })
+                }
+                onLongPress={selecting ? undefined : () => beginSelection(item.id)}
+              />
+            </View>
+          </View>
+        );
+      }}
     />
   );
 
@@ -463,7 +644,25 @@ export default function FeedScreen() {
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
       <View className="h-14 flex-row items-center px-4">
-        {searchActive ? (
+        {selecting ? (
+          <>
+            <Text
+              className="flex-1 text-heading text-ink"
+              accessibilityLiveRegion="polite"
+              numberOfLines={1}
+            >
+              {t.selection.count(selectedIds.length)}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.selection.exit}
+              onPress={exitSelection}
+              className="ml-2 min-h-11 justify-center px-1 active:opacity-70"
+            >
+              <Text className="text-label text-accent">{t.selection.exit}</Text>
+            </Pressable>
+          </>
+        ) : searchActive ? (
           <>
             <SearchInput
               value={query}
@@ -490,6 +689,18 @@ export default function FeedScreen() {
             <View className="flex-1">
               <SearchBar value={query} onActivate={() => setSearchActive(true)} />
             </View>
+            {items.length > 0 ? (
+              <IconButton
+                icon="checkmark-circle-outline"
+                label={t.selection.enter}
+                size={22}
+                onPress={() => {
+                  hapticSelection();
+                  setSelecting(true);
+                  setSelectedIds([]);
+                }}
+              />
+            ) : null}
             <IconButton
               icon="settings-outline"
               label="设置"
@@ -522,12 +733,45 @@ export default function FeedScreen() {
       ) : null}
 
       <View style={{ flex: 1 }}>
-        {!searchActive && showPlatformChips ? (
+        {!selecting && !searchActive && showPlatformChips ? (
           <PlatformFilterChips
             defs={platformDefs}
             selected={platform}
-            onSelect={(next) => void setPlatform(next)}
+            onSelect={choosePlatform}
           />
+        ) : null}
+
+        {!selecting && showFolderChips ? (
+          <FolderFilterChips
+            folders={folders}
+            selected={folderId}
+            onSelect={chooseFolder}
+            onCreate={() => setFolderDialogOpen(true)}
+          />
+        ) : null}
+
+        {!selecting && filtersActive && !searchActive ? (
+          <View
+            style={{
+              paddingHorizontal: layout.pagePadding,
+              paddingTop: 2,
+              paddingBottom: 4,
+            }}
+            className="flex-row items-center"
+          >
+            <Text className="flex-1 text-meta text-ink-subtle" numberOfLines={1}>
+              {filterSummaryText}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.feed.clearFilters}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={clearAllFilters}
+              className="ml-2 min-h-8 justify-center active:opacity-70"
+            >
+              <Text className="text-label text-accent">{t.feed.clearFilters}</Text>
+            </Pressable>
+          </View>
         ) : null}
 
         {feedBody}
@@ -570,12 +814,67 @@ export default function FeedScreen() {
         ) : null}
       </View>
 
-      {items.length > 0 && !showError ? (
+      {items.length > 0 && !showError && !selecting ? (
         <Fab
           onPress={() => router.push("/save")}
           bottom={insets.bottom + (toastVisible ? 76 : 16)}
         />
       ) : null}
+
+      {selecting ? (
+        <View
+          className="absolute left-0 right-0 flex-row items-center border-t border-line bg-surface px-4 pt-3"
+          style={{ bottom: 0, paddingBottom: insets.bottom + 12 }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              items.length > 0 && items.every((item) => selectedIds.includes(item.id))
+                ? t.selection.clearAll
+                : t.selection.selectAll
+            }
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            onPress={() => {
+              hapticSelection();
+              setSelectedIds(
+                items.length > 0 && items.every((item) => selectedIds.includes(item.id))
+                  ? []
+                  : items.map((item) => item.id),
+              );
+            }}
+            className="min-h-11 justify-center active:opacity-70"
+          >
+            <Text className="text-label text-accent">
+              {items.length > 0 && items.every((item) => selectedIds.includes(item.id))
+                ? t.selection.clearAll
+                : t.selection.selectAll}
+            </Text>
+          </Pressable>
+          <View className="flex-1" />
+          <Button
+            label={t.selection.addCount(selectedIds.length)}
+            disabled={selectedIds.length === 0}
+            onPress={() => setBatchPickerOpen(true)}
+          />
+        </View>
+      ) : null}
+
+      <FolderNameDialog
+        visible={folderDialogOpen}
+        title={t.folders.createTitle}
+        submitLabel={t.folders.createSubmit}
+        onClose={() => setFolderDialogOpen(false)}
+        onSubmit={onCreateFolder}
+      />
+
+      <FolderPicker
+        visible={batchPickerOpen}
+        initialSelectedIds={[]}
+        hint={t.folders.addHint}
+        confirmLabel={t.selection.addAction}
+        onClose={() => setBatchPickerOpen(false)}
+        onConfirm={onConfirmBatch}
+      />
     </View>
   );
 }

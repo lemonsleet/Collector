@@ -2,14 +2,21 @@ import type { Item } from "@collector/core";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Image, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../../src/data/changeBus";
+import {
+  addItemsToFolders,
+  listFoldersForItem,
+  removeItemFromFolder,
+  type FolderSummary,
+} from "../../src/data/folderRepo";
 import { getById, getEnrichError, restore, softDelete, updateNotes } from "../../src/data/itemRepo";
 import { retryEnrich } from "../../src/data/ingest";
+import { t } from "../../src/i18n/copy";
 import { useAiConfigStore } from "../../src/state/aiStore";
 import { useFeedStore } from "../../src/state/feedStore";
 import { useIsOffline } from "../../src/state/network";
@@ -17,17 +24,19 @@ import {
   Button,
   ConfidenceBadge,
   ErrorState,
+  FolderPicker,
   IconButton,
   OfflineBanner,
   PlatformChip,
   PulsingDots,
   SectionHeader,
+  SettingsRow,
   SkeletonCard,
   TextField,
   type IoniconName,
 } from "../../src/ui/components";
 import { formatDuration, relativeTime } from "../../src/ui/format";
-import { error, tap, warning } from "../../src/ui/haptics";
+import { error, success, tap, warning } from "../../src/ui/haptics";
 import {
   cardState,
   coverSource,
@@ -63,6 +72,8 @@ export default function ItemDetailScreen() {
   const [retrying, setRetrying] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [summaryExpanded, setSummaryExpanded] = useState(false);
+  const [itemFolders, setItemFolders] = useState<FolderSummary[]>([]);
+  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
 
   const notesRef = useRef(notes);
   notesRef.current = notes;
@@ -139,6 +150,64 @@ export default function ItemDetailScreen() {
       unsubscribe();
     };
   }, [id]);
+
+  // Membership lives on folder_items, not on the item, so it is read separately
+  // and refreshed on focus (a rename/delete on the manage page changes the names
+  // shown here without touching this item).
+  const loadItemFolders = useCallback(async (): Promise<void> => {
+    try {
+      const next = await listFoldersForItem(id);
+      setItemFolders(next);
+    } catch {
+      // Keep the last known membership; the picker still opens with an empty
+      // selection and the next successful read repairs it.
+    }
+  }, [id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadItemFolders();
+    }, [loadItemFolders]),
+  );
+
+  const onSaveFolders = useCallback(
+    async (folderIds: string[]): Promise<boolean> => {
+      if (item === null) {
+        return false;
+      }
+      const before = new Set(itemFolders.map((folder) => folder.id));
+      const after = new Set(folderIds);
+      const toAdd = folderIds.filter((folderId) => !before.has(folderId));
+      const toRemove = itemFolders
+        .filter((folder) => !after.has(folder.id))
+        .map((folder) => folder.id);
+      try {
+        if (toAdd.length > 0) {
+          await addItemsToFolders(toAdd, [item.id]);
+        }
+        for (const folderId of toRemove) {
+          await removeItemFromFolder(folderId, item.id);
+        }
+        success();
+        await loadItemFolders();
+        show({
+          kind: folderIds.length === 0 ? "already" : "saved",
+          text: folderIds.length === 0 ? t.folders.removed : t.folders.added(folderIds.length),
+        });
+        return true;
+      } catch {
+        error();
+        show({
+          kind: "failed",
+          text: t.folders.addFailed,
+          actionLabel: t.common.retry,
+          onAction: () => void onSaveFolders(folderIds),
+        });
+        return false;
+      }
+    },
+    [item, itemFolders, loadItemFolders, show],
+  );
 
   const persistNotes = useCallback(
     async (value: string): Promise<void> => {
@@ -507,6 +576,22 @@ export default function ItemDetailScreen() {
           </View>
         ) : null}
 
+        <View className="mt-6">
+          <SectionHeader title={t.folders.title} />
+          <View className="overflow-hidden rounded-xl border border-line bg-surface">
+            <SettingsRow
+              variant="action"
+              label={t.folders.addAction}
+              value={
+                itemFolders.length === 0
+                  ? t.folders.notInFolder
+                  : itemFolders.map((folder) => folder.name).join("、")
+              }
+              onPress={() => setFolderPickerOpen(true)}
+            />
+          </View>
+        </View>
+
         <View className="mt-6 overflow-hidden rounded-xl border border-line bg-surface">
           {item.status === "failed" ? (
             <ActionRow
@@ -555,6 +640,15 @@ export default function ItemDetailScreen() {
           ) : null}
         </Pressable>
       </Modal>
+
+      <FolderPicker
+        visible={folderPickerOpen}
+        initialSelectedIds={itemFolders.map((folder) => folder.id)}
+        hint={t.folders.addHint}
+        confirmLabel={t.folders.addConfirm}
+        onClose={() => setFolderPickerOpen(false)}
+        onConfirm={onSaveFolders}
+      />
     </View>
   );
 }

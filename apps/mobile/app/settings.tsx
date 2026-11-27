@@ -12,6 +12,7 @@ import { t } from "../src/i18n/copy";
 import { writeSendToProvider } from "../src/platform/secureStore";
 import { useAiConfigStore } from "../src/state/aiStore";
 import { useBilibiliStore } from "../src/state/bilibiliStore";
+import { useFolderStore } from "../src/state/folderStore";
 import { useHapticsStore } from "../src/state/hapticsStore";
 import { IconButton, SectionHeader, SettingsRow } from "../src/ui/components";
 import { Button } from "../src/ui/components/ui/button";
@@ -51,6 +52,9 @@ export default function SettingsScreen() {
   const hapticsEnabled = useHapticsStore((state) => state.enabled);
   const setHapticsEnabled = useHapticsStore((state) => state.setEnabled);
 
+  const folders = useFolderStore((state) => state.folders);
+  const refreshFolders = useFolderStore((state) => state.refresh);
+
   const [togglePending, setTogglePending] = useState(false);
   const [hapticsPending, setHapticsPending] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -82,7 +86,8 @@ export default function SettingsScreen() {
       void refresh();
       void refreshBilibili();
       void loadItemCount();
-    }, [refresh, refreshBilibili, loadItemCount]),
+      void refreshFolders();
+    }, [refresh, refreshBilibili, loadItemCount, refreshFolders]),
   );
 
   useEffect(
@@ -314,6 +319,13 @@ export default function SettingsScreen() {
 
         <SectionHeader title="数据" className="mt-6" />
         <View className="overflow-hidden rounded-xl border border-line">
+          <SettingsRow
+            variant="nav"
+            label={t.folders.title}
+            value={t.folders.categoryCount(folders.length)}
+            bordered
+            onPress={() => router.push("/folders")}
+          />
           {exporting ? (
             <View className="min-h-14 flex-row items-center bg-surface px-4">
               <Text

@@ -1,13 +1,18 @@
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { BilibiliImportRun } from "../../../src/data/bilibiliImport";
+import { addItemsToFolders } from "../../../src/data/folderRepo";
 import { t } from "../../../src/i18n/copy";
 import { useBilibiliImportStore } from "../../../src/state/bilibiliImportStore";
+import { useFolderStore } from "../../../src/state/folderStore";
 import { useIsOffline } from "../../../src/state/network";
-import { Button, IconButton } from "../../../src/ui/components";
+import { Button, FolderPicker, IconButton } from "../../../src/ui/components";
+import { error as hapticError, success as hapticSuccess } from "../../../src/ui/haptics";
 import { layout } from "../../../src/ui/tokens";
+import { useToast } from "../../../src/ui/toast";
 
 /**
  * 导入进度 / 结果 (IMPORT-BILIBILI §3/§4).
@@ -32,6 +37,11 @@ export default function BilibiliImportProgressScreen() {
   const cancel = useBilibiliImportStore((state) => state.cancel);
   const retryFailed = useBilibiliImportStore((state) => state.retryFailed);
   const clear = useBilibiliImportStore((state) => state.clear);
+  const { show } = useToast();
+
+  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+  const [savedFolderIds, setSavedFolderIds] = useState<string[]>([]);
+  const [savedFolderNames, setSavedFolderNames] = useState<string[]>([]);
 
   const goBack = (): void => {
     if (router.canGoBack()) {
@@ -44,6 +54,51 @@ export default function BilibiliImportProgressScreen() {
   const chooseAgain = (): void => {
     clear();
     router.replace("/settings/bilibili/import");
+  };
+
+  /**
+   * Batch categorization for this import (IMPORT-BILIBILI §3 follow-up).
+   * run.itemIds is the exact ingest set -- new rows and deduped ones -- so the
+   * write is one transaction over folder_items and never re-queries "recent".
+   */
+  const onConfirmFolders = async (folderIds: string[]): Promise<boolean> => {
+    if (run === null || run.itemIds.length === 0) {
+      return false;
+    }
+    if (folderIds.length === 0) {
+      setSavedFolderIds([]);
+      setSavedFolderNames([]);
+      return true;
+    }
+    try {
+      const added = await addItemsToFolders(folderIds, run.itemIds);
+      const names = useFolderStore
+        .getState()
+        .folders.filter((folder) => folderIds.includes(folder.id))
+        .map((folder) => folder.name);
+      if (added > 0) {
+        hapticSuccess();
+      }
+      setSavedFolderIds(folderIds);
+      setSavedFolderNames(names);
+      show({
+        kind: "saved",
+        text:
+          names.length > 0
+            ? t.bilibili.progress.categoryAdded(names.join("、"))
+            : t.folders.batchAdded(run.itemIds.length),
+      });
+      return true;
+    } catch {
+      hapticError();
+      show({
+        kind: "failed",
+        text: t.bilibili.progress.categoryFailed,
+        actionLabel: t.common.retry,
+        onAction: () => void onConfirmFolders(folderIds),
+      });
+      return false;
+    }
   };
 
   if (run === null) {
@@ -266,19 +321,28 @@ export default function BilibiliImportProgressScreen() {
             ) : null}
 
             <View className="mt-6 rounded-xl border border-line bg-surface p-4">
-              {/* TODO(M2): once the folder UI lands, add this batch's item ids to
-                  folder_items in one transaction instead of a disabled button. */}
               <Text className="text-label text-ink">{t.bilibili.progress.categoryTitle}</Text>
               <Text className="mt-1 text-meta text-ink-subtle">
-                {t.bilibili.progress.categoryBody}
+                {run.itemIds.length === 0
+                  ? t.bilibili.progress.categoryNoItems
+                  : t.bilibili.progress.categoryBody(run.itemIds.length)}
               </Text>
+              {savedFolderNames.length > 0 ? (
+                <Text className="mt-2 text-meta text-accent">
+                  {t.bilibili.progress.categoryAdded(savedFolderNames.join("、"))}
+                </Text>
+              ) : null}
               <View className="mt-3">
                 <Button
-                  label={t.bilibili.progress.categoryButton}
+                  label={
+                    savedFolderIds.length > 0
+                      ? t.bilibili.progress.categoryChange
+                      : t.bilibili.progress.categoryButton
+                  }
                   variant="secondary"
                   block
-                  disabled
-                  onPress={() => undefined}
+                  disabled={run.itemIds.length === 0}
+                  onPress={() => setFolderPickerOpen(true)}
                 />
               </View>
             </View>
@@ -309,6 +373,15 @@ export default function BilibiliImportProgressScreen() {
           </>
         ) : null}
       </ScrollView>
+
+      <FolderPicker
+        visible={folderPickerOpen}
+        initialSelectedIds={savedFolderIds}
+        hint={t.folders.addHint}
+        confirmLabel={t.folders.pickConfirm}
+        onClose={() => setFolderPickerOpen(false)}
+        onConfirm={onConfirmFolders}
+      />
     </View>
   );
 }

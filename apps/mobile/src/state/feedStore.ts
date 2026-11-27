@@ -2,7 +2,7 @@ import type { Item, Platform } from "@collector/core";
 import { create } from "zustand";
 
 import { subscribeItemsChanged } from "../data/changeBus";
-import { getFeedCounts, listRecent, type FeedCounts } from "../data/itemRepo";
+import { countVisible, getFeedCounts, listRecent, type FeedCounts } from "../data/itemRepo";
 
 export type FeedStatus = "idle" | "loading" | "ready" | "error";
 
@@ -13,11 +13,17 @@ interface FeedState {
   readonly status: FeedStatus;
   readonly error: string | null;
   readonly counts: FeedCounts;
+  /** Rows matching the active filter (not the capped page); drives "32 条". */
+  readonly visibleCount: number;
   readonly hasLoaded: boolean;
-  /** Registry id the list is narrowed to (ARCHITECTURE §3.1 platform view); null = all. */
+  /** Registry id the list is narrowed to (ARCHITECTURE §3.1 platform view). */
   readonly platform: Platform | null;
+  /** User folder the list is narrowed to; combines with platform via AND. */
+  readonly folderId: string | null;
   load: (options?: { silent?: boolean }) => Promise<void>;
   setPlatform: (platform: Platform | null) => Promise<void>;
+  setFolder: (folderId: string | null) => Promise<void>;
+  clearFilters: () => Promise<void>;
 }
 
 /**
@@ -31,8 +37,10 @@ export const useFeedStore = create<FeedState>((set, get) => ({
   status: "idle",
   error: null,
   counts: EMPTY_COUNTS,
+  visibleCount: 0,
   hasLoaded: false,
   platform: null,
+  folderId: null,
 
   async load(options) {
     const silent = options?.silent ?? false;
@@ -41,12 +49,17 @@ export const useFeedStore = create<FeedState>((set, get) => ({
       set({ status: "loading", error: null });
     }
     try {
-      const platform = get().platform;
-      const [items, counts] = await Promise.all([listRecent(100, null, platform), getFeedCounts()]);
+      const { platform, folderId } = get();
+      const filter = { platform, folderId };
+      const [items, counts, visibleCount] = await Promise.all([
+        listRecent(100, null, filter),
+        getFeedCounts(),
+        countVisible(filter),
+      ]);
       if (generation !== loadGeneration) {
         return;
       }
-      set({ items, counts, status: "ready", error: null, hasLoaded: true });
+      set({ items, counts, visibleCount, status: "ready", error: null, hasLoaded: true });
     } catch (cause) {
       if (generation !== loadGeneration) {
         return;
@@ -65,12 +78,28 @@ export const useFeedStore = create<FeedState>((set, get) => ({
     set({ platform });
     await get().load({ silent: true });
   },
+
+  async setFolder(folderId) {
+    if (get().folderId === folderId) {
+      return;
+    }
+    set({ folderId });
+    await get().load({ silent: true });
+  },
+
+  async clearFilters() {
+    if (get().platform === null && get().folderId === null) {
+      return;
+    }
+    set({ platform: null, folderId: null });
+    await get().load({ silent: true });
+  },
 }));
 
 // One subscription for the session: repository writes (insert, enrich, notes,
-// delete, restore) refresh the list even when the write came from another route.
-// The active platform filter is read from the store, so a delete inside a filtered
-// view keeps the filter instead of silently resetting it.
+// delete, restore, folder membership) refresh the list even when the write came
+// from another route. The active filters are read from the store, so a delete
+// inside a filtered view keeps the filter instead of silently resetting it.
 subscribeItemsChanged(() => {
   void useFeedStore.getState().load({ silent: true });
 });

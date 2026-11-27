@@ -409,46 +409,118 @@ export async function getById(id: string): Promise<Item | null> {
 }
 
 /**
- * Newest first. Cursor is the previous page's last item encoded as
- * savedAt:id (see encodeCursor), so equal timestamps never repeat a row.
+ * Orthogonal narrowing axes (ARCHITECTURE §3.1): platform is a registry id read
+ * from `items.platform`, folder is a user category read through folder_items.
+ * They combine with AND, so "B站 + AI学习" is one SQL query, not two lists
+ * intersected in the UI.
+ */
+export interface ItemFilter {
+  readonly platform?: Platform | null;
+  readonly folderId?: string | null;
+}
+
+/** A bare platform string keeps the pre-folder call sites working. */
+export type ItemFilterInput = ItemFilter | Platform | null | undefined;
+
+function normalizeFilter(input: ItemFilterInput): {
+  platform: Platform | null;
+  folderId: string | null;
+} {
+  if (input === null || input === undefined) {
+    return { platform: null, folderId: null };
+  }
+  if (typeof input === "string") {
+    return { platform: input.length > 0 ? input : null, folderId: null };
+  }
+  const platform = input.platform ?? null;
+  const folderId = input.folderId ?? null;
+  return {
+    platform: platform !== null && platform.length > 0 ? platform : null,
+    folderId: folderId !== null && folderId.length > 0 ? folderId : null,
+  };
+}
+
+/**
+ * WHERE clauses shared by the list and count queries, so a filtered header count
+ * can never disagree with the rows below it.
  *
- * `platform` narrows the list to one registry id (ARCHITECTURE §3.1: a platform
- * collection is a view, `WHERE platform = ?`, never a folder_items row). It is an
- * optional third positional argument so existing callers keep working, and the
- * filter runs in SQL rather than in the UI.
+ * The folder axis is an EXISTS subquery, not a JOIN: folder_items is a
+ * many-to-many link, and EXISTS keeps one row per item by construction -- no
+ * DISTINCT pass, no row multiplication, and LIMIT/cursor paging stays exact.
+ */
+function filterClauses(input: ItemFilterInput): {
+  conditions: string[];
+  params: Array<string | number>;
+} {
+  const { platform, folderId } = normalizeFilter(input);
+  const conditions: string[] = ["i.deleted_at IS NULL"];
+  const params: Array<string | number> = [];
+
+  if (platform !== null) {
+    conditions.push("i.platform = ?");
+    params.push(platform);
+  }
+  if (folderId !== null) {
+    conditions.push(
+      "EXISTS (SELECT 1 FROM folder_items fi WHERE fi.folder_id = ? AND fi.item_id = i.id)",
+    );
+    params.push(folderId);
+  }
+
+  return { conditions, params };
+}
+
+/**
+ * Newest first. Cursor is the previous page's last item encoded as
+ * savedAt:id (see decodeCursor), so equal timestamps never repeat a row.
+ *
+ * `filter` narrows the list to a platform registry id (ARCHITECTURE §3.1: a
+ * platform collection is a view, `WHERE platform = ?`, never a folder_items row)
+ * and/or to a user folder through folder_items. The filter runs in SQL rather
+ * than in the UI, so paging and the header count see the same set.
  */
 export async function listRecent(
   limit = 50,
   cursor?: string | null,
-  platform?: Platform | null,
+  filter?: ItemFilterInput,
 ): Promise<Item[]> {
   const db = await getDatabase();
   const safeLimit = Math.max(1, Math.min(200, Math.trunc(limit)));
   const decoded = decodeCursor(cursor);
 
-  const conditions: string[] = ["deleted_at IS NULL"];
-  const params: Array<string | number> = [];
+  const { conditions, params } = filterClauses(filter);
 
-  if (platform !== null && platform !== undefined && platform.length > 0) {
-    conditions.push("platform = ?");
-    params.push(platform);
-  }
   if (decoded !== null) {
-    conditions.push("(saved_at < ? OR (saved_at = ? AND id < ?))");
+    conditions.push("(i.saved_at < ? OR (i.saved_at = ? AND i.id < ?))");
     params.push(decoded.savedAt, decoded.savedAt, decoded.id);
   }
   params.push(safeLimit);
 
   const rows = await db.getAllAsync<ItemRow>(
     "SELECT " +
-      SELECT_COLUMNS +
-      " FROM items WHERE " +
+      SELECT_COLUMNS_QUALIFIED +
+      " FROM items i WHERE " +
       conditions.join(" AND ") +
-      " ORDER BY saved_at DESC, id DESC LIMIT ?;",
+      " ORDER BY i.saved_at DESC, i.id DESC LIMIT ?;",
     ...params,
   );
 
   return rows.map(mapRow);
+}
+
+/**
+ * Number of visible rows matching the same filter listRecent() pages through.
+ * The feed header ("B站 · AI学习 · 32 条") must count the filtered set, not the
+ * capped page, so it comes from SQL instead of `items.length`.
+ */
+export async function countVisible(filter?: ItemFilterInput): Promise<number> {
+  const db = await getDatabase();
+  const { conditions, params } = filterClauses(filter);
+  const row = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM items i WHERE " + conditions.join(" AND ") + ";",
+    ...params,
+  );
+  return row?.count ?? 0;
 }
 
 /**

@@ -66,6 +66,8 @@ function RootStack() {
       >
         <Stack.Screen name="index" />
         <Stack.Screen name="item/[id]" />
+        <Stack.Screen name="folders" />
+        <Stack.Screen name="folders/[id]" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="settings/ai" />
         <Stack.Screen name="settings/bilibili" />

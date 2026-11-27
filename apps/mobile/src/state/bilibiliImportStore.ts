@@ -124,6 +124,7 @@ export const useBilibiliImportStore = create<BilibiliImportState>((set, get) => 
         failed: run.failed,
         pagesFetched: run.pagesFetched,
         startedAt: run.startedAt,
+        itemIds: run.itemIds,
       };
       await launch(targets, seed, {
         ...run,
@@ -164,6 +165,10 @@ export const useBilibiliImportStore = create<BilibiliImportState>((set, get) => 
             duplicated: current.duplicated + outcome.duplicated,
             invalid: current.invalid + outcome.invalid,
             failed: outcome.failed,
+            itemIds: [
+              ...current.itemIds,
+              ...outcome.itemIds.filter((id) => !current.itemIds.includes(id)),
+            ],
           },
           retrying: false,
         });
