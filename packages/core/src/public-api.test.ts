@@ -30,6 +30,19 @@ describe("public API surface (stage 6 A slice)", () => {
     expect(core.MAX_SHARE_TITLE_CHARS).toBe(120);
   });
 
+  it("exports the Bilibili import and QR surface", () => {
+    expect(typeof core.generateBilibiliQrLogin).toBe("function");
+    expect(typeof core.pollBilibiliQrLogin).toBe("function");
+    expect(typeof core.verifyBilibiliLogin).toBe("function");
+    expect(typeof core.listFavoriteFolders).toBe("function");
+    expect(typeof core.fetchFavoritePage).toBe("function");
+    expect(typeof core.importFavoriteFolder).toBe("function");
+    expect(typeof core.mapFavoriteMedia).toBe("function");
+    expect(typeof core.encodeQr).toBe("function");
+    expect(core.BILIBILI_QR_POLL_INTERVAL_MS).toBe(2000);
+    expect(core.FAV_PAGE_SIZE).toBe(20);
+  });
+
   it("works end to end through the barrel: share text -> canonical", async () => {
     const http = createFakeHttp(() => ({
       status: 302,

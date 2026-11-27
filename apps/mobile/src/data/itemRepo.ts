@@ -685,6 +685,32 @@ export async function findVisibleByCanonical(urlCanonical: string): Promise<Item
   return row === null ? null : mapRow(row);
 }
 
+/**
+ * Merge one origin into an item that already existed (IMPORT-BILIBILI §3: a
+ * deduped favorite only gains "sync", it is never re-inserted).
+ */
+export async function appendOrigin(id: string, origin: ItemOrigin): Promise<void> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ origin: string }>(
+    "SELECT origin FROM items WHERE id = ?;",
+    id,
+  );
+  if (row === null) {
+    return;
+  }
+  const current = parseOrigin(row.origin);
+  if (current.includes(origin)) {
+    return;
+  }
+  await db.runAsync(
+    "UPDATE items SET origin = ?, updated_at = ? WHERE id = ?;",
+    JSON.stringify([...current, origin]),
+    Date.now(),
+    id,
+  );
+  notifyItemsChanged();
+}
+
 export async function setItemStatus(id: string, status: ItemStatus): Promise<void> {
   const db = await getDatabase();
   await db.runAsync(

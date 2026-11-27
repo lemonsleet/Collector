@@ -68,6 +68,10 @@ function RootStack() {
         <Stack.Screen name="item/[id]" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="settings/ai" />
+        <Stack.Screen name="settings/bilibili" />
+        <Stack.Screen name="settings/bilibili/login" />
+        <Stack.Screen name="settings/bilibili/import" />
+        <Stack.Screen name="settings/bilibili/import-progress" />
         <Stack.Screen
           name="save"
           options={{

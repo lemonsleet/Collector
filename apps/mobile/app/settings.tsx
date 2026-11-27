@@ -11,6 +11,7 @@ import { getFeedCounts } from "../src/data/itemRepo";
 import { t } from "../src/i18n/copy";
 import { writeSendToProvider } from "../src/platform/secureStore";
 import { useAiConfigStore } from "../src/state/aiStore";
+import { useBilibiliStore } from "../src/state/bilibiliStore";
 import { useHapticsStore } from "../src/state/hapticsStore";
 import { IconButton, SectionHeader, SettingsRow } from "../src/ui/components";
 import { Button } from "../src/ui/components/ui/button";
@@ -42,6 +43,10 @@ export default function SettingsScreen() {
   const sendToProvider = useAiConfigStore((state) => state.sendToProvider);
   const failure = useAiConfigStore((state) => state.failure);
   const refresh = useAiConfigStore((state) => state.refresh);
+
+  const bilibiliStatus = useBilibiliStore((state) => state.status);
+  const bilibiliName = useBilibiliStore((state) => state.name);
+  const refreshBilibili = useBilibiliStore((state) => state.refresh);
 
   const hapticsEnabled = useHapticsStore((state) => state.enabled);
   const setHapticsEnabled = useHapticsStore((state) => state.setEnabled);
@@ -75,8 +80,9 @@ export default function SettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       void refresh();
+      void refreshBilibili();
       void loadItemCount();
-    }, [refresh, loadItemCount]),
+    }, [refresh, refreshBilibili, loadItemCount]),
   );
 
   useEffect(
@@ -87,6 +93,17 @@ export default function SettingsScreen() {
     },
     [],
   );
+
+  const bilibiliValue =
+    bilibiliStatus === "unknown"
+      ? "读取中…"
+      : bilibiliStatus === "connected"
+        ? bilibiliName !== null
+          ? "已连接 · " + bilibiliName
+          : "已连接"
+        : bilibiliStatus === "expired"
+          ? "已过期"
+          : "未连接";
 
   const aiValue =
     failure !== null
@@ -239,7 +256,18 @@ export default function SettingsScreen() {
           paddingBottom: 32 + insets.bottom,
         }}
       >
-        <SectionHeader title="AI" className="mt-2" />
+        <SectionHeader title="账号" className="mt-2" />
+        <View className="overflow-hidden rounded-xl border border-line">
+          <SettingsRow
+            variant="nav"
+            label="B站"
+            value={bilibiliValue}
+            description="只读导入收藏夹，不会修改你的账号"
+            onPress={() => router.push("/settings/bilibili")}
+          />
+        </View>
+
+        <SectionHeader title="AI" className="mt-6" />
         <View className="overflow-hidden rounded-xl border border-line">
           <SettingsRow
             variant="nav"

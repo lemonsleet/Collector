@@ -1,3 +1,4 @@
+import type { BilibiliCredentials } from "@collector/core";
 import * as SecureStore from "expo-secure-store";
 
 /**
@@ -123,4 +124,115 @@ function sanitize(detail: string, secret?: string): string {
     return detail;
   }
   return detail.split(secret).join("[redacted]");
+}
+
+/**
+ * Bilibili import credentials (IMPORT-BILIBILI §5).
+ *
+ * One JSON document under one key: SESSDATA / bili_jct / DedeUserID plus the
+ * profile facts the account row needs. It is written only after nav confirmed
+ * isLogin, and read by the importer at the start of a run. It is never rendered,
+ * logged, put in an error, exported, or included in a crash report.
+ */
+export const BILIBILI_ACCOUNT_STORAGE_KEY = "collector.bilibili.account";
+
+export type BilibiliAuthState = "connected" | "expired";
+
+export interface BilibiliStoredAccount {
+  readonly credentials: BilibiliCredentials;
+  /** Nickname from nav; null until a nav check succeeds. */
+  readonly name: string | null;
+  /** Account mid (DedeUserID); used for the folder list. */
+  readonly mid: string;
+  readonly authState: BilibiliAuthState;
+  /** 0 means "logged in but never verified"; the store re-verifies then. */
+  readonly verifiedAt: number;
+  readonly savedAt: number;
+}
+
+/** Read the stored account, or null when absent/corrupt. */
+export async function readBilibiliAccount(): Promise<BilibiliStoredAccount | null> {
+  const raw = await readRaw(BILIBILI_ACCOUNT_STORAGE_KEY);
+  if (raw === null || raw.trim().length === 0) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parseStoredAccount(parsed);
+  } catch {
+    // A corrupt blob is "not connected": do not surface raw JSON anywhere.
+    return null;
+  }
+}
+
+export async function writeBilibiliAccount(account: BilibiliStoredAccount): Promise<void> {
+  const payload = JSON.stringify({
+    credentials: {
+      sessData: account.credentials.sessData,
+      biliJct: account.credentials.biliJct,
+      dedeUserId: account.credentials.dedeUserId,
+    },
+    name: account.name,
+    mid: account.mid,
+    authState: account.authState,
+    verifiedAt: account.verifiedAt,
+    savedAt: account.savedAt,
+  });
+  await writeRaw(BILIBILI_ACCOUNT_STORAGE_KEY, payload, account.credentials.sessData);
+}
+
+/** Logout: remove the only on-device copy of the session. */
+export async function clearBilibiliAccount(): Promise<void> {
+  try {
+    await SecureStore.deleteItemAsync(BILIBILI_ACCOUNT_STORAGE_KEY);
+  } catch (cause) {
+    throw new SecureStorageError("write", "bilibili credentials clear failed: " + describe(cause));
+  }
+}
+
+/** Flip the stored account to 已过期 without deleting the user's imported data. */
+export async function markBilibiliAccountExpired(): Promise<void> {
+  const account = await readBilibiliAccount();
+  if (account === null) {
+    return;
+  }
+  await writeBilibiliAccount({
+    ...account,
+    authState: "expired",
+    verifiedAt: Date.now(),
+  });
+}
+
+function parseStoredAccount(value: unknown): BilibiliStoredAccount | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const credentials = record.credentials;
+  if (typeof credentials !== "object" || credentials === null || Array.isArray(credentials)) {
+    return null;
+  }
+  const cookie = credentials as Record<string, unknown>;
+  const sessData = readNonEmptyString(cookie.sessData);
+  const biliJct = readNonEmptyString(cookie.biliJct);
+  const dedeUserId = readNonEmptyString(cookie.dedeUserId);
+  const mid = readNonEmptyString(record.mid);
+  if (sessData === null || biliJct === null || dedeUserId === null || mid === null) {
+    return null;
+  }
+  const name =
+    record.name === null || record.name === undefined ? null : readNonEmptyString(record.name);
+  const authState = record.authState === "expired" ? "expired" : "connected";
+  return {
+    credentials: { sessData, biliJct, dedeUserId },
+    name,
+    mid,
+    authState,
+    verifiedAt: typeof record.verifiedAt === "number" ? record.verifiedAt : 0,
+    savedAt: typeof record.savedAt === "number" ? record.savedAt : 0,
+  };
+}
+
+function readNonEmptyString(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0 ? value : null;
 }

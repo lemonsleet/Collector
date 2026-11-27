@@ -10,6 +10,7 @@ export { OfflineBanner } from "./OfflineBanner";
 export { PlatformChip } from "./PlatformChip";
 export { PlatformFilterChips } from "./PlatformFilterChips";
 export { PulsingDots } from "./PulsingDots";
+export { QrCode } from "./QrCode";
 export { SearchBar } from "./SearchBar";
 export { SearchInput } from "./SearchInput";
 export { SectionHeader } from "./SectionHeader";
