@@ -1,11 +1,11 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Pressable, useColorScheme } from "react-native";
+import { Pressable } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { t } from "../../i18n/copy";
 import { tap } from "../haptics";
 import { elevationFor, layout } from "../tokens";
-import { useColors } from "../useColors";
+import { useColors, useIsDark } from "../useColors";
 
 interface FabProps {
   readonly onPress: () => void;
@@ -27,7 +27,9 @@ const PRESS_SPRING = { damping: 20, stiffness: 320, mass: 0.55 };
 
 export function Fab({ onPress, bottom, label = t.fab.label }: FabProps) {
   const colors = useColors();
-  const dark = useColorScheme() === "dark";
+  // The theme store, not the OS hook: a pinned theme must drop its shadow on the
+  // same frame the user switches, not one native round trip later.
+  const dark = useIsDark();
   const scale = useSharedValue(1);
 
   const animatedStyle = useAnimatedStyle(() => ({

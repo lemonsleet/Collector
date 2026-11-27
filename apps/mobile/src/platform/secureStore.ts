@@ -111,6 +111,46 @@ export async function writeHapticsEnabled(enabled: boolean): Promise<void> {
   await writeRaw(HAPTICS_ENABLED_STORAGE_KEY, enabled ? FLAG_ON : FLAG_OFF);
 }
 
+/**
+ * App-level theme preference (P6): "system" follows the OS, the other two pin
+ * the app. Stored beside the switches above for the same reason — the M1 schema
+ * is frozen and no table is worth three strings.
+ */
+export const THEME_MODE_STORAGE_KEY = "collector.ui.themeMode";
+
+/** The stored values are part of the on-device contract, like the keys above. */
+export type ThemeMode = "system" | "light" | "dark";
+
+const THEME_MODES: readonly string[] = ["system", "light", "dark"];
+
+/** Anything absent, empty or unrecognised reads as "system" (never a broken UI). */
+export async function readThemeMode(): Promise<ThemeMode> {
+  return normalizeThemeMode(await readRaw(THEME_MODE_STORAGE_KEY));
+}
+
+/**
+ * The same read on the JS thread, used once at launch.
+ *
+ * A theme is not a secret and the read is a single small key, but it *is* on the
+ * first-frame path: if the app has to wait for an async round trip, a phone set
+ * to 深色 shows one light frame first. expo-secure-store exposes a synchronous
+ * read, so the store can start already correct. Callers must treat a throw (an
+ * old dev build without the sync binding, or a web build with no store at all)
+ * as "no preference".
+ */
+export function readThemeModeSync(): ThemeMode {
+  return normalizeThemeMode(SecureStore.getItem(THEME_MODE_STORAGE_KEY));
+}
+
+function normalizeThemeMode(raw: string | null | undefined): ThemeMode {
+  const value = raw?.trim() ?? "";
+  return THEME_MODES.includes(value) ? (value as ThemeMode) : "system";
+}
+
+export async function writeThemeMode(mode: ThemeMode): Promise<void> {
+  await writeRaw(THEME_MODE_STORAGE_KEY, mode);
+}
+
 function describe(cause: unknown): string {
   if (cause instanceof Error) {
     return cause.name + ": " + cause.message;

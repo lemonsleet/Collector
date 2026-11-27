@@ -14,6 +14,7 @@ import { useAiConfigStore } from "../src/state/aiStore";
 import { useBilibiliStore } from "../src/state/bilibiliStore";
 import { useFolderStore } from "../src/state/folderStore";
 import { useHapticsStore } from "../src/state/hapticsStore";
+import { useThemeStore, type ThemeMode } from "../src/state/themeStore";
 import { IconButton, SectionHeader, SettingsRow } from "../src/ui/components";
 import { Button } from "../src/ui/components/ui/button";
 import { error, selection, success } from "../src/ui/haptics";
@@ -52,11 +53,15 @@ export default function SettingsScreen() {
   const hapticsEnabled = useHapticsStore((state) => state.enabled);
   const setHapticsEnabled = useHapticsStore((state) => state.setEnabled);
 
+  const themeMode = useThemeStore((state) => state.mode);
+  const setThemeMode = useThemeStore((state) => state.setMode);
+
   const folders = useFolderStore((state) => state.folders);
   const refreshFolders = useFolderStore((state) => state.refresh);
 
   const [togglePending, setTogglePending] = useState(false);
   const [hapticsPending, setHapticsPending] = useState(false);
+  const [themePending, setThemePending] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
@@ -167,6 +172,34 @@ export default function SettingsScreen() {
       }
     } finally {
       setHapticsPending(false);
+    }
+  };
+
+  /**
+   * Theme picker: three rows, one selected. No confirmation (L0) — the row the
+   * user taps is the row that becomes selected, and the repaint has already
+   * happened by the time the store answers, so only a storage failure needs a
+   * toast.
+   */
+  const onSelectTheme = async (next: ThemeMode): Promise<void> => {
+    if (themePending || next === themeMode) {
+      return;
+    }
+    // The tick belongs to the tap, not to the write: the repaint is optimistic,
+    // so waiting for the keystore would make the feedback arrive late (or, on a
+    // slow keystore, after the user already started another action).
+    selection();
+    setThemePending(true);
+    try {
+      const saved = await setThemeMode(next);
+      if (!saved) {
+        // The store rolled the native override back; say so instead of leaving
+        // the user with a theme that will not survive a restart.
+        error();
+        show({ kind: "failed", text: t.settings.themeSaveFailed });
+      }
+    } finally {
+      setThemePending(false);
     }
   };
 
@@ -313,9 +346,16 @@ export default function SettingsScreen() {
             label={t.settings.haptics}
             toggle={{ value: hapticsEnabled, onChange: (next) => void onToggleHaptics(next) }}
             disabled={hapticsPending}
+            bordered
+          />
+          <ThemeRows
+            mode={themeMode}
+            disabled={themePending}
+            onSelect={(next) => void onSelectTheme(next)}
           />
         </View>
         <Text className="mt-2 text-meta text-ink-subtle">{t.settings.hapticsDescription}</Text>
+        <Text className="mt-1 text-meta text-ink-subtle">{t.settings.themeDescription}</Text>
 
         <SectionHeader title="数据" className="mt-6" />
         <View className="overflow-hidden rounded-xl border border-line">
@@ -405,6 +445,53 @@ export default function SettingsScreen() {
           <SettingsRow variant="value" label="版本号" value={version} />
         </View>
       </ScrollView>
+    </View>
+  );
+}
+
+/**
+ * The three theme options, rendered as one radio group.
+ *
+ * Rows (not a segmented control) on purpose: SPEC §P6 is a list of settings rows
+ * and a 3-way segmented control at 16 pt would give each label ~100 pt. Rows keep
+ * the 56 pt touch target, the existing `SettingsRow select` look (checkmark on
+ * the selected row) and the row-group border rhythm. Accessibility follows
+ * SettingsRow's own contract for `select` (role button + selected state, SPEC
+ * §12), so this needs no new component.
+ */
+function ThemeRows({
+  mode,
+  disabled,
+  onSelect,
+}: {
+  readonly mode: ThemeMode;
+  readonly disabled: boolean;
+  readonly onSelect: (next: ThemeMode) => void;
+}) {
+  const options: readonly { readonly mode: ThemeMode; readonly label: string }[] = [
+    { mode: "system", label: t.settings.themeSystem },
+    { mode: "light", label: t.settings.themeLight },
+    { mode: "dark", label: t.settings.themeDark },
+  ];
+
+  return (
+    <View>
+      {/* A group label, not a row: the three options below are one choice, so
+          they read as a nested list under 主题 rather than three peers of
+          触感反馈. It also gives the radio group the name a screen reader needs. */}
+      <View className="flex-row items-center bg-surface px-4 pb-1 pt-3">
+        <Text className="text-meta text-ink-subtle">{t.settings.theme}</Text>
+      </View>
+      {options.map((option) => (
+        <SettingsRow
+          key={option.mode}
+          variant="select"
+          label={option.label}
+          selected={mode === option.mode}
+          disabled={disabled}
+          onPress={() => onSelect(option.mode)}
+        />
+      ))}
     </View>
   );
 }

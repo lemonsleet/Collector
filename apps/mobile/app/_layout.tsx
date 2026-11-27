@@ -1,3 +1,7 @@
+// Above global.css on purpose: it applies the stored theme to the OS, so the
+// CSS-variable snapshot NativeWind takes when global.css is registered is
+// already the pinned scheme instead of the phone's. See src/state/themeBoot.ts.
+import "../src/state/themeBoot";
 import "../global.css";
 
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
@@ -11,9 +15,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { resumeEnrichOnLaunch } from "../src/data/ingest";
 import { useHapticsStore } from "../src/state/hapticsStore";
+import { useThemeStore } from "../src/state/themeStore";
 import { usePlatformStore } from "../src/state/platformStore";
 import { ShareIntentBridge } from "../src/ui/ShareIntentBridge";
-import { useColors } from "../src/ui/useColors";
+import { useColors, useIsDark } from "../src/ui/useColors";
 import { ToastProvider } from "../src/ui/toast";
 
 export default function RootLayout() {
@@ -39,6 +44,7 @@ export default function RootLayout() {
 
 function RootStack() {
   const colors = useColors();
+  const dark = useIsDark();
 
   // Cold start recovery (ARCHITECTURE §9.4): re-queue every enrich job that was
   // still pending/running when the app last died. Fire-and-forget: browsing must
@@ -48,6 +54,10 @@ function RootStack() {
     // Hydrate the haptics switch once per launch; until it resolves the helper
     // defaults to on, so the very first tap is never silent by accident.
     void useHapticsStore.getState().refresh();
+    // The theme store already read the preference synchronously at import time,
+    // so this is the "apply it to the OS" pass: on iOS the window does not exist
+    // yet when the module loads, so the override has to be set again from here.
+    void useThemeStore.getState().refresh();
     // Platform registry (ARCHITECTURE §3.6) is a projection of the SQLite table;
     // until it resolves the store already serves BUILTIN_PLATFORMS, so chips and
     // card labels never start empty.
@@ -56,7 +66,13 @@ function RootStack() {
 
   return (
     <View className="flex-1 bg-canvas">
-      <StatusBar style="auto" />
+      {/*
+       * Explicit, not "auto": expo-status-bar's "auto" resolves against RN's
+       * useColorScheme(), which lags the native override by one event. Passing
+       * the resolved scheme keeps the icons in step with the frame that just
+       * painted — light text on the dark canvas, dark text on the light one.
+       */}
+      <StatusBar style={dark ? "light" : "dark"} />
       <ShareIntentBridge />
       <Stack
         screenOptions={{

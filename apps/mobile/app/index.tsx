@@ -962,7 +962,7 @@ function FeedFooter({
         onPress={onRetry}
         className="min-h-11 items-center justify-center active:opacity-70"
       >
-        <Text className="text-meta text-danger">加载失败 · 重试</Text>
+        <Text className="text-meta text-danger">{t.feed.loadMoreFailed}</Text>
       </Pressable>
     );
   }
@@ -981,7 +981,7 @@ function FeedFooter({
   if (atEnd) {
     return (
       <View style={{ height: 44 }} className="items-center justify-center">
-        <Text className="text-meta text-ink-subtle">没有更多了</Text>
+        <Text className="text-meta text-ink-subtle">{t.feed.noMore}</Text>
       </View>
     );
   }

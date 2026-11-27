@@ -1,4 +1,4 @@
-import { useColorScheme } from "react-native";
+import { useThemeScheme } from "../state/themeStore";
 
 /**
  * Native color values only (SPEC 11.3): ActivityIndicator, placeholderTextColor,
@@ -63,6 +63,19 @@ const dark: AppColors = {
   warn: "#F0B429",
 };
 
+/**
+ * The tokens for the scheme in force right now.
+ *
+ * The scheme comes from the theme store (system / light / dark), not straight
+ * from `useColorScheme()`: a pinned theme must repaint on the same frame the
+ * user taps, while the OS-level override that drives the className side lands
+ * one native event later. Both ends up at the same value.
+ */
 export function useColors(): AppColors {
-  return useColorScheme() === "dark" ? dark : light;
+  return useThemeScheme() === "dark" ? dark : light;
+}
+
+/** The scheme in force, for callers that need the flag and not the tokens. */
+export function useIsDark(): boolean {
+  return useThemeScheme() === "dark";
 }

@@ -28,6 +28,11 @@ const zh = {
     viewItem: "查看那条",
     close: "关闭",
     back: "返回",
+    invalid: "已失效",
+    invalidA11y: "已失效，内容可能已删除",
+    invalidOpenHint: "内容可能已删除，仍可尝试打开",
+    invalidOpenToast: "内容可能已删除",
+    readTotal: (count: number) => "共读取 " + String(count) + " 条",
   },
   /**
    * Platform display names, keyed by registry id (ARCHITECTURE §3.6). A missing
@@ -50,6 +55,10 @@ const zh = {
     filterSummary: (labels: readonly string[], count: number) =>
       labels.join(" · ") + " · " + String(count) + " 条",
     clearFilters: "清除筛选",
+    noMore: "没有更多了",
+    loadMoreFailed: "加载失败 · 重试",
+    loadingMore: "正在加载更多",
+    loadFailedRetry: "加载失败，重试",
   },
   selection: {
     enter: "选择",
@@ -311,6 +320,12 @@ const zh = {
     haptics: "触感反馈",
     hapticsDescription: "关闭后按键、保存与删除都不再振动",
     hapticsSaveFailed: "触感设置没保存成功",
+    theme: "主题",
+    themeDescription: "跟随系统时，手机切换深色模式，App 自动跟着变",
+    themeSystem: "跟随系统",
+    themeLight: "浅色",
+    themeDark: "深色",
+    themeSaveFailed: "主题设置没保存成功",
     localOnly: "数据只存在这台手机上。",
     imagesExcluded: "图片不包含在本次备份中。",
     export: {
@@ -337,6 +352,11 @@ const en: Copy = {
     viewItem: "View it",
     close: "Close",
     back: "Back",
+    invalid: "Unavailable",
+    invalidA11y: "Unavailable, may have been deleted",
+    invalidOpenHint: "May have been deleted; you can still try",
+    invalidOpenToast: "This item may have been deleted",
+    readTotal: (count: number) => "Read " + String(count) + " items",
   },
   platform: {
     bilibili: "Bilibili",
@@ -354,6 +374,10 @@ const en: Copy = {
     filterSummary: (labels: readonly string[], count: number) =>
       labels.join(" · ") + " · " + String(count) + " items",
     clearFilters: "Clear filters",
+    noMore: "No more items",
+    loadMoreFailed: "Couldn't load · Retry",
+    loadingMore: "Loading more",
+    loadFailedRetry: "Load failed, retry",
   },
   selection: {
     enter: "Select",
@@ -625,6 +649,12 @@ const en: Copy = {
     haptics: "Haptic feedback",
     hapticsDescription: "Turns off vibration for presses, saves and deletes",
     hapticsSaveFailed: "Could not save the haptic preference",
+    theme: "Theme",
+    themeDescription: "On System, the app follows the phone's dark mode automatically",
+    themeSystem: "System",
+    themeLight: "Light",
+    themeDark: "Dark",
+    themeSaveFailed: "Could not save the theme preference",
     localOnly: "Data only lives on this phone.",
     imagesExcluded: "Images are not included in this backup.",
     export: {

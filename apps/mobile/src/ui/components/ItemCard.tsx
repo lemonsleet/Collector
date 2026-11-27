@@ -1,10 +1,11 @@
 import type { Platform, Snippet } from "@collector/core";
-import { Image, Pressable, Text, useColorScheme, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 
 import { usePlatformStore } from "../../state/platformStore";
 import { relativeTime } from "../format";
 import { platformLabel, statePhrase, type ItemCardState } from "../itemView";
 import { elevationFor, layout } from "../tokens";
+import { useIsDark } from "../useColors";
 import { ConfidenceBadge } from "./ConfidenceBadge";
 import { InvalidBadge } from "./InvalidBadge";
 import { PlatformChip } from "./PlatformChip";
@@ -72,7 +73,7 @@ export function ItemCard({
   onConfigureAi,
   className,
 }: ItemCardProps) {
-  const dark = useColorScheme() === "dark";
+  const dark = useIsDark();
   // Same registry the chip uses: the accessibility label must match the visible
   // chip even after a platform is renamed in the platforms table.
   const defs = usePlatformStore((store) => store.defs);

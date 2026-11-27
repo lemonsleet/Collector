@@ -411,7 +411,7 @@ function Counts({ run }: { readonly run: BilibiliImportRun }) {
           danger={run.failed.length > 0}
         />
       </View>
-      <Text className="text-meta text-ink-subtle">{"共读取 " + String(run.processed) + " 条"}</Text>
+      <Text className="text-meta text-ink-subtle">{t.common.readTotal(run.processed)}</Text>
     </View>
   );
 }

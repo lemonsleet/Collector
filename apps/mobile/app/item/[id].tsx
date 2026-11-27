@@ -348,7 +348,7 @@ export default function ItemDetailScreen() {
    */
   const onOpenOriginalPressed = useCallback((): void => {
     if (invalid) {
-      show({ kind: "already", text: "内容可能已删除", durationMs: 2500 });
+      show({ kind: "already", text: t.common.invalidOpenToast, durationMs: 2500 });
     }
     void onOpenOriginal();
   }, [invalid, onOpenOriginal, show]);
@@ -583,7 +583,7 @@ export default function ItemDetailScreen() {
               <Text className="mb-2 text-meta text-ink-muted">平台可能已删除或设为私密</Text>
             ) : invalid ? (
               <Text className="mb-2 text-meta text-ink-muted">
-                内容可能已删除，仍可尝试打开
+                {t.common.invalidOpenHint}
               </Text>
             ) : null}
             <Button

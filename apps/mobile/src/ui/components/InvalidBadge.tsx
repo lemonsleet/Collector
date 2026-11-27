@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, View } from "react-native";
 
+import { t } from "../../i18n/copy";
 import { useColors } from "../useColors";
 
 interface InvalidBadgeProps {
@@ -30,7 +31,7 @@ export function InvalidBadge({ size = "sm", className }: InvalidBadgeProps) {
         (className ?? "")
       }
       accessibilityRole="text"
-      accessibilityLabel="已失效，内容可能已删除"
+      accessibilityLabel={t.common.invalidA11y}
     >
       <Ionicons name="eye-off-outline" size={12} color={colors.inkSubtle} accessible={false} />
       <Text
@@ -38,7 +39,7 @@ export function InvalidBadge({ size = "sm", className }: InvalidBadgeProps) {
         numberOfLines={1}
         maxFontSizeMultiplier={1.3}
       >
-        已失效
+        {t.common.invalid}
       </Text>
     </View>
   );
