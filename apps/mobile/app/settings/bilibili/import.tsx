@@ -178,7 +178,9 @@ export default function BilibiliFolderImportScreen() {
                 {activeRun ? t.bilibili.importEntry.running : t.bilibili.importEntry.paused}
               </Text>
               <Text className="mt-0.5 text-meta text-ink-subtle">
-                {run !== null ? t.bilibili.progress.progress(run.processed, run.totalItems) : ""}
+                {run !== null
+                  ? t.bilibili.progress.progress(run.processed + run.walkedBefore, run.totalItems)
+                  : ""}
               </Text>
             </View>
             <Button

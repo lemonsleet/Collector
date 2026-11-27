@@ -14,6 +14,7 @@ import {
   type BilibiliStoredAccount,
 } from "../platform/secureStore";
 import { appHttpClient } from "./http";
+import { classifyImportedRow } from "./importCounts";
 import { ingestImported, type IngestImportedInput } from "./ingest";
 import { writeBilibiliSyncCursor } from "./syncState";
 
@@ -66,12 +67,30 @@ export interface BilibiliImportRun {
   /** Index into \`folders\` of the folder being imported. */
   readonly currentIndex: number;
   readonly totalItems: number;
+  /**
+   * Rows actually walked in this run: the denominator every count below is
+   * measured against. It is counted from the rows the API returned, never from
+   * the folder's declared media_count, so the four buckets always add up to it.
+   */
   readonly processed: number;
-  /** Newly inserted rows. */
+  /**
+   * Rows an EARLIER run already walked before this one resumed (read from the
+   * persisted page cursor). Display-only: it is what makes the progress bar
+   * continue from where the last run stopped instead of restarting at 0.
+   *
+   * Deliberately not folded into `processed`: the four counts describe the rows
+   * this run read, so adding rows it never saw would break their sum again.
+   */
+  readonly walkedBefore: number;
+  /** Newly inserted rows (excluding invalid ones). */
   readonly succeeded: number;
-  /** Already present; only the "sync" origin was merged. */
+  /** Already present; only the "sync" origin was merged (excluding invalid). */
   readonly duplicated: number;
-  /** attr != 0 rows (a subset of succeeded + duplicated). */
+  /**
+   * attr != 0 rows. Mutually exclusive with the other three: an invalid row is
+   * counted here and NOT also as succeeded or duplicated, even though its row is
+   * still written to the collection (marking is not cleanup).
+   */
   readonly invalid: number;
   readonly failed: readonly ImportFailure[];
   readonly pagesFetched: number;
@@ -100,6 +119,7 @@ interface RunState {
   currentIndex: number;
   totalItems: number;
   processed: number;
+  walkedBefore: number;
   succeeded: number;
   duplicated: number;
   invalid: number;
@@ -121,16 +141,21 @@ const PUBLISH_INTERVAL_MS = 200;
 
 export function createBilibiliImportRun(targets: readonly ImportFolderTarget[]): BilibiliImportRun {
   let totalItems = 0;
-  let processed = 0;
+  let walkedBefore = 0;
   for (const target of targets) {
     totalItems += Math.max(0, target.total);
-    processed += Math.min(Math.max(0, target.processedBefore), Math.max(0, target.total));
+    // A fresh batch normally starts at page 1, but "换一个收藏夹" can name a
+    // folder with a resumable cursor, and the bar must not restart at 0 then.
+    walkedBefore += Math.min(Math.max(0, target.processedBefore), Math.max(0, target.total));
   }
   return {
     folders: targets,
     currentIndex: 0,
     totalItems,
-    processed,
+    // Rows this run walks. Only importOne() increments it, so the four counts
+    // always add up to it.
+    processed: 0,
+    walkedBefore,
     succeeded: 0,
     duplicated: 0,
     invalid: 0,
@@ -155,6 +180,8 @@ export interface BilibiliImportSeed {
   readonly folderOffset: number;
   readonly totalItems: number;
   readonly processed: number;
+  /** Rows walked before this batch began; display-only (progress bar). */
+  readonly walkedBefore: number;
   readonly succeeded: number;
   readonly duplicated: number;
   readonly invalid: number;
@@ -211,6 +238,7 @@ export async function runBilibiliImport(
           currentIndex: seed.folderOffset,
           totalItems: seed.totalItems,
           processed: seed.processed,
+          walkedBefore: seed.walkedBefore,
           succeeded: seed.succeeded,
           duplicated: seed.duplicated,
           invalid: seed.invalid,
@@ -293,21 +321,43 @@ export async function runBilibiliImport(
     state.folderProcessed = Math.min(target.processedBefore, target.total);
     publish(true);
 
+    /**
+     * Ingest one row and file it into exactly one bucket.
+     *
+     * The four buckets are exclusive by construction -- this is the only place
+     * that increments them, and each row takes exactly one branch:
+     *
+     *   throw            -> failed
+     *   item.invalid     -> invalid   (row still written; the mark is not cleanup)
+     *   result.duplicated-> duplicated
+     *   otherwise        -> succeeded
+     *
+     * `processed` is incremented once per row at the end, unconditionally, so
+     * succeeded + duplicated + invalid + failed.length === processed holds after
+     * every single row rather than only at the end of the run. That is what makes
+     * the result page's four numbers add up to the rows actually read.
+     *
+     * Before this, invalid was a separate flag ANDed onto succeeded/duplicated,
+     * so 276 rows read from a 288-item folder could display as 276 + 36 = 312.
+     */
     const importOne = async (item: ImportedItem): Promise<void> => {
       try {
         const result = await ingestImported(importInputFor(item, target.mediaId));
-        if (result.duplicated) {
-          state.duplicated += 1;
-        } else {
-          state.succeeded += 1;
-        }
         // A deduped row is still part of this batch: the user asked to import it,
         // so it must be selectable for batch categorization too.
         if (!state.itemIds.includes(result.item.id)) {
           state.itemIds.push(result.item.id);
         }
-        if (item.invalid) {
-          state.invalid += 1;
+        switch (classifyImportedRow({ invalid: item.invalid, duplicated: result.duplicated })) {
+          case "invalid":
+            state.invalid += 1;
+            break;
+          case "duplicated":
+            state.duplicated += 1;
+            break;
+          case "succeeded":
+            state.succeeded += 1;
+            break;
         }
       } catch (cause) {
         state.failed.push({
@@ -426,6 +476,7 @@ export async function runBilibiliImport(
   return snapshot(state);
 }
 
+/** Counts for the retried rows; the four buckets are mutually exclusive. */
 export interface RetryFailuresResult {
   readonly succeeded: number;
   readonly duplicated: number;
@@ -448,16 +499,26 @@ export async function retryFailedImports(
   for (const failure of failures) {
     try {
       const result = await ingestImported(importInputFor(failure.item, failure.mediaId));
-      if (result.duplicated) {
-        duplicated += 1;
-      } else {
-        succeeded += 1;
-      }
-      if (failure.item.invalid) {
-        invalid += 1;
-      }
       if (!itemIds.includes(result.item.id)) {
         itemIds.push(result.item.id);
+      }
+      // Same rule as the main loop (classifyImportedRow): a retried row lands in
+      // exactly one bucket, so the four counts keep adding up to the rows walked.
+      switch (
+        classifyImportedRow({
+          invalid: failure.item.invalid,
+          duplicated: result.duplicated,
+        })
+      ) {
+        case "invalid":
+          invalid += 1;
+          break;
+        case "duplicated":
+          duplicated += 1;
+          break;
+        case "succeeded":
+          succeeded += 1;
+          break;
       }
     } catch (cause) {
       failed.push({ ...failure, reason: describe(cause) });
@@ -496,6 +557,7 @@ function toState(run: BilibiliImportRun): RunState {
     currentIndex: run.currentIndex,
     totalItems: run.totalItems,
     processed: run.processed,
+    walkedBefore: run.walkedBefore,
     succeeded: run.succeeded,
     duplicated: run.duplicated,
     invalid: run.invalid,
@@ -519,6 +581,7 @@ function snapshot(state: RunState): BilibiliImportRun {
     currentIndex: state.currentIndex,
     totalItems: state.totalItems,
     processed: state.processed,
+    walkedBefore: state.walkedBefore,
     succeeded: state.succeeded,
     duplicated: state.duplicated,
     invalid: state.invalid,

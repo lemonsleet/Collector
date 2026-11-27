@@ -117,7 +117,10 @@ export const useBilibiliImportStore = create<BilibiliImportState>((set, get) => 
         folders: run.folders,
         folderOffset: run.currentIndex,
         totalItems: run.totalItems,
+        // The counters carry over: 继续导入 continues the same batch, so the
+        // four buckets keep describing every row this batch has walked.
         processed: run.processed,
+        walkedBefore: run.walkedBefore,
         succeeded: run.succeeded,
         duplicated: run.duplicated,
         invalid: run.invalid,

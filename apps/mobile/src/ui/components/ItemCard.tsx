@@ -6,6 +6,7 @@ import { relativeTime } from "../format";
 import { platformLabel, statePhrase, type ItemCardState } from "../itemView";
 import { elevationFor, layout } from "../tokens";
 import { ConfidenceBadge } from "./ConfidenceBadge";
+import { InvalidBadge } from "./InvalidBadge";
 import { PlatformChip } from "./PlatformChip";
 import { PulsingDots } from "./PulsingDots";
 import { StatusPill, type StatusPillState } from "./StatusPill";
@@ -24,6 +25,12 @@ interface ItemCardProps {
   readonly snippet?: Snippet | null;
   readonly platform: Platform;
   readonly savedAt: number;
+  /**
+   * Source metadata says the item is gone (Bilibili attr != 0). Rendered as a
+   * neutral 已失效 badge; the card is otherwise unchanged because the record is
+   * still the user's (PRODUCT: mark, do not clean up).
+   */
+  readonly invalid?: boolean;
   readonly onPress: () => void;
   /**
    * Optional secondary gesture. The Feed uses it to enter batch selection; the
@@ -59,6 +66,7 @@ export function ItemCard({
   snippet,
   platform,
   savedAt,
+  invalid = false,
   onPress,
   onLongPress,
   onConfigureAi,
@@ -78,7 +86,14 @@ export function ItemCard({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={
-        title + "，" + label + "，" + relativeTime(savedAt) + "，" + statePhrase(state)
+        title +
+        "，" +
+        label +
+        "，" +
+        relativeTime(savedAt) +
+        "，" +
+        statePhrase(state) +
+        (invalid ? "，已失效" : "")
       }
       onPress={onPress}
       onLongPress={onLongPress}
@@ -134,7 +149,15 @@ export function ItemCard({
             {relativeTime(savedAt)}
           </Text>
           <View className="flex-1" />
-          {pill !== null ? <StatusPill state={pill} /> : null}
+          {/*
+           * One trailing slot, not two: the card column is ~188 pt wide and a
+           * platform chip + time already fill half of it, so 已失效 and the pill
+           * together would overflow on a 360 pt screen. The invalid marker wins
+           * because it is the state the user asked to see; nothing is lost,
+           * since the summary area already spells out 正在生成摘要 / 无法获取 ·
+           * 重试 for exactly the two states that have a pill.
+           */}
+          {invalid ? <InvalidBadge /> : pill !== null ? <StatusPill state={pill} /> : null}
         </View>
       </View>
     </Pressable>

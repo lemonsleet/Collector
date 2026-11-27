@@ -4,7 +4,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import { notifyItemsChanged } from "./changeBus";
 import { getDatabase } from "./database";
 import { uuidv7 } from "./id";
-import { listRecent } from "./itemRepo";
+import { listFeedPage, listRecent, type FeedPage } from "./itemRepo";
 
 /**
  * "My categories" repository (PRODUCT-REVIEW §8, ARCHITECTURE §3.1/§3.2).
@@ -270,4 +270,21 @@ export async function listItemsInFolder(
   cursor?: string | null,
 ): Promise<Item[]> {
   return listRecent(limit, cursor, { folderId });
+}
+
+/**
+ * Same page as listItemsInFolder() plus the cursor for the next one.
+ *
+ * The category page pages exactly like the Feed, so the has-more signal has to
+ * come from the same place: one extra row in the read, never a second COUNT.
+ */
+export async function listItemsInFolderPage(
+  folderId: string,
+  options: { readonly limit?: number; readonly cursor?: string | null } = {},
+): Promise<FeedPage> {
+  return listFeedPage({
+    limit: options.limit,
+    cursor: options.cursor,
+    filter: { folderId },
+  });
 }

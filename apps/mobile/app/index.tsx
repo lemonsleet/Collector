@@ -7,15 +7,24 @@ import {
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { BackHandler, FlatList, Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  BackHandler,
+  FlatList,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../src/data/changeBus";
 import { addItemsToFolders, createFolder } from "../src/data/folderRepo";
-import { search, type SearchResult } from "../src/data/itemRepo";
+import { listInvalidItemIds, search, type SearchResult } from "../src/data/itemRepo";
 import { t } from "../src/i18n/copy";
 import { useAiConfigStore } from "../src/state/aiStore";
-import { useFeedStore } from "../src/state/feedStore";
+import { useFeedStore, type LoadMoreStatus } from "../src/state/feedStore";
 import { useFolderStore } from "../src/state/folderStore";
 import { useIsOffline } from "../src/state/network";
 import { usePlatformStore } from "../src/state/platformStore";
@@ -80,6 +89,10 @@ export default function FeedScreen() {
   const setFolder = useFeedStore((state) => state.setFolder);
   const clearFilters = useFeedStore((state) => state.clearFilters);
   const visibleCount = useFeedStore((state) => state.visibleCount);
+  const nextCursor = useFeedStore((state) => state.nextCursor);
+  const loadMore = useFeedStore((state) => state.loadMore);
+  const loadMoreStatus = useFeedStore((state) => state.loadMoreStatus);
+  const invalidIds = useFeedStore((state) => state.invalidIds);
   const platformDefs = usePlatformStore((state) => state.defs);
 
   const folders = useFolderStore((state) => state.folders);
@@ -113,6 +126,11 @@ export default function FeedScreen() {
   // search does not leave the "waiting" skeleton up forever.
   const [searchSettledFor, setSearchSettledFor] = useState("");
   const [searchError, setSearchError] = useState<string | null>(null);
+  /** Invalid marks for the current hit set; search reads its own rows, so it
+   *  cannot reuse the Feed page's invalidIds (the hits may not be loaded). */
+  const [searchInvalidIds, setSearchInvalidIds] = useState<ReadonlySet<string>>(
+    new Set<string>(),
+  );
   const [retryToken, setRetryToken] = useState(0);
   const [changeToken, setChangeToken] = useState(0);
 
@@ -274,10 +292,12 @@ export default function FeedScreen() {
     void (async () => {
       try {
         const hits = await search(settledQuery, SEARCH_RESULT_LIMIT);
+        const invalid = await listInvalidItemIds(hits.map((hit) => hit.item.id));
         if (!active) {
           return;
         }
         setResults(hits);
+        setSearchInvalidIds(invalid);
         setResultsQuery(settledQuery);
         setSearchSettledFor(settledQuery);
         setSearchError(null);
@@ -342,6 +362,13 @@ export default function FeedScreen() {
   const settledRoute = buildSearchQuery(settledQuery);
   const resultsRoute = buildSearchQuery(resultsQuery);
   const highlightQuery = resultsRoute?.text ?? "";
+
+  /**
+   * "Reached the end" for the paged Feed. Only true once a real page read has
+   * come back without a cursor: while the first screen is still loading,
+   * nextCursor is null too, and claiming 没有更多了 then would be a lie.
+   */
+  const feedAtEnd = hasLoaded && status === "ready" && nextCursor === null;
 
   const recentItems = items.slice(0, RECENT_LIMIT);
   const showRecent = searchActive && settledRoute === null;
@@ -505,6 +532,18 @@ export default function FeedScreen() {
       }}
       ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
       keyboardShouldPersistTaps="handled"
+      // Half a screen of lead time: the next page is usually in place before the
+      // user sees the end of the current one, so scrolling does not stutter.
+      onEndReached={() => void loadMore()}
+      onEndReachedThreshold={0.5}
+      ListFooterComponent={
+        <FeedFooter
+          status={loadMoreStatus}
+          atEnd={feedAtEnd}
+          hasItems={items.length > 0}
+          onRetry={() => void loadMore({ force: true })}
+        />
+      }
       renderItem={({ item }) => {
         const checked = selectedIds.includes(item.id);
         return (
@@ -533,6 +572,7 @@ export default function FeedScreen() {
                 summary={item.summary}
                 platform={item.platform}
                 savedAt={item.savedAt}
+                invalid={invalidIds.has(item.id)}
                 onConfigureAi={selecting ? undefined : aiActionFor(item.platform)}
                 onPress={() =>
                   selecting
@@ -558,6 +598,7 @@ export default function FeedScreen() {
       snippet={result.matchedField === "title" ? null : snippetWindow(result, highlightQuery)}
       platform={result.item.platform}
       savedAt={result.item.savedAt}
+      invalid={searchInvalidIds.has(result.item.id)}
       onConfigureAi={aiActionFor(result.item.platform)}
       onPress={() => router.push({ pathname: "/item/[id]", params: { id: result.item.id } })}
     />
@@ -595,6 +636,7 @@ export default function FeedScreen() {
               summary={item.summary}
               platform={item.platform}
               savedAt={item.savedAt}
+              invalid={invalidIds.has(item.id)}
               onConfigureAi={aiActionFor(item.platform)}
               onPress={() => router.push({ pathname: "/item/[id]", params: { id: item.id } })}
             />
@@ -888,6 +930,64 @@ function snippetWindow(result: SearchResult, query: string): Snippet | null {
     return null;
   }
   return buildSnippet(result.snippet, query, result.snippet.length);
+}
+
+/**
+ * Bottom of the paged Feed: one small line, never a full-screen skeleton.
+ *
+ * The three states are mutually exclusive and each one is one row tall, so the
+ * list below keeps its scroll position while a page loads (a skeleton here would
+ * push the cards up and down on every page).
+ */
+function FeedFooter({
+  status,
+  atEnd,
+  hasItems,
+  onRetry,
+}: {
+  readonly status: LoadMoreStatus;
+  readonly atEnd: boolean;
+  readonly hasItems: boolean;
+  readonly onRetry: () => void;
+}) {
+  const colors = useColors();
+  if (!hasItems) {
+    return null;
+  }
+  if (status === "error") {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="加载失败，重试"
+        onPress={onRetry}
+        className="min-h-11 items-center justify-center active:opacity-70"
+      >
+        <Text className="text-meta text-danger">加载失败 · 重试</Text>
+      </Pressable>
+    );
+  }
+  if (status === "loading") {
+    return (
+      <View
+        style={{ height: 44 }}
+        className="flex-row items-center justify-center"
+        accessibilityState={{ busy: true }}
+        accessibilityLabel="正在加载更多"
+      >
+        <ActivityIndicator size="small" color={colors.accent} />
+      </View>
+    );
+  }
+  if (atEnd) {
+    return (
+      <View style={{ height: 44 }} className="items-center justify-center">
+        <Text className="text-meta text-ink-subtle">没有更多了</Text>
+      </View>
+    );
+  }
+  // Space held for the next page's spinner: reserving it keeps the last card
+  // from jumping when onEndReached fires.
+  return <View style={{ height: 44 }} />;
 }
 
 /** Keep the empty-state title short (PRD §7.7.1: title <= 14 characters). */

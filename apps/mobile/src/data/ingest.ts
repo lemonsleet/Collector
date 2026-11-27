@@ -414,6 +414,16 @@ export async function ingestImported(input: IngestImportedInput): Promise<Ingest
 
   if (result.duplicated) {
     await appendOrigin(result.item.id, "sync");
+    // A row that already existed still gets its source metadata refreshed: the
+    // invalid mark is a property of the platform row, not of this insert, and a
+    // re-import is exactly how an older item learns that it is now 已失效.
+    if (input.sourceMeta !== undefined) {
+      try {
+        await saveSourceMeta(result.item.id, input.sourceMeta);
+      } catch {
+        // Same contract as the insert path: the side table is nice-to-have.
+      }
+    }
     return { item: result.item, duplicated: true };
   }
 

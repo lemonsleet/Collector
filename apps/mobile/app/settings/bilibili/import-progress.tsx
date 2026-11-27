@@ -122,7 +122,10 @@ export default function BilibiliImportProgressScreen() {
   }
 
   const folderTitle = run.folders[run.currentIndex]?.title ?? t.bilibili.linkImport.untitledFolder;
-  const ratio = run.totalItems > 0 ? Math.min(1, run.processed / run.totalItems) : 0;
+  // The bar counts everything walked across the batch's runs; the four result
+  // counts describe the rows this run read, which is what they must sum to.
+  const walkedTotal = run.processed + run.walkedBefore;
+  const ratio = run.totalItems > 0 ? Math.min(1, walkedTotal / run.totalItems) : 0;
   const running = run.phase === "running";
   const paused = run.phase === "paused";
   const done = run.phase === "done";
@@ -162,7 +165,7 @@ export default function BilibiliImportProgressScreen() {
                 <View style={{ flex: Math.max(0.0001, 1 - ratio) }} />
               </View>
               <Text className="mt-2 text-label text-ink" accessibilityLiveRegion="polite">
-                {t.bilibili.progress.progress(run.processed, run.totalItems)}
+                {t.bilibili.progress.progress(walkedTotal, run.totalItems)}
               </Text>
               <Text className="mt-1 text-meta text-ink-subtle">
                 {t.bilibili.progress.page(Math.max(1, run.currentPage))}
@@ -192,7 +195,7 @@ export default function BilibiliImportProgressScreen() {
                 <Text className="mt-1 text-meta text-ink-subtle">{run.message}</Text>
               ) : null}
               <Text className="mt-2 text-meta text-ink-subtle">
-                {t.bilibili.progress.processed(run.processed, run.totalItems)}
+                {t.bilibili.progress.processed(walkedTotal, run.totalItems)}
               </Text>
             </View>
 
@@ -310,7 +313,7 @@ export default function BilibiliImportProgressScreen() {
             <View className="mt-2 rounded-xl border border-line bg-surface p-4">
               <Text className="text-title text-ink">{t.bilibili.progress.doneTitle}</Text>
               <Text className="mt-1 text-label text-ink-muted">
-                {t.bilibili.progress.doneBody(run.processed, run.invalid)}
+                {t.bilibili.progress.doneBody(walkedTotal, run.invalid)}
               </Text>
             </View>
 
@@ -386,17 +389,29 @@ export default function BilibiliImportProgressScreen() {
   );
 }
 
+/**
+ * The four buckets, mutually exclusive by construction (see importOne() in
+ * data/bilibiliImport.ts): every row walked lands in exactly one of them, so
+ * their sum is the number of rows actually read.
+ *
+ * The "共读取 N 条" line underneath is what lets the user check that: before
+ * this, 失效 was counted on top of 成功/已存在, so a 288-item folder could show
+ * 276 + 36 = 312 and there was no stated total to compare against.
+ */
 function Counts({ run }: { readonly run: BilibiliImportRun }) {
   return (
-    <View className="mt-4 flex-row flex-wrap">
-      <CountCard label={t.bilibili.progress.counts.succeeded} value={run.succeeded} />
-      <CountCard label={t.bilibili.progress.counts.duplicated} value={run.duplicated} />
-      <CountCard label={t.bilibili.progress.counts.invalid} value={run.invalid} />
-      <CountCard
-        label={t.bilibili.progress.counts.failed}
-        value={run.failed.length}
-        danger={run.failed.length > 0}
-      />
+    <View className="mt-4">
+      <View className="flex-row flex-wrap">
+        <CountCard label={t.bilibili.progress.counts.succeeded} value={run.succeeded} />
+        <CountCard label={t.bilibili.progress.counts.duplicated} value={run.duplicated} />
+        <CountCard label={t.bilibili.progress.counts.invalid} value={run.invalid} />
+        <CountCard
+          label={t.bilibili.progress.counts.failed}
+          value={run.failed.length}
+          danger={run.failed.length > 0}
+        />
+      </View>
+      <Text className="text-meta text-ink-subtle">{"共读取 " + String(run.processed) + " 条"}</Text>
     </View>
   );
 }

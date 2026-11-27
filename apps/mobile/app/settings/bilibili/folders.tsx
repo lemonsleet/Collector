@@ -190,7 +190,9 @@ export default function BilibiliFolderPickerScreen() {
                 {activeRun ? "导入进行中" : "上次导入已暂停"}
               </Text>
               <Text className="mt-0.5 text-meta text-ink-subtle">
-                {run !== null ? "已导入 " + run.processed + " / 共 " + run.totalItems : ""}
+                {run !== null
+                  ? "已导入 " + (run.processed + run.walkedBefore) + " / 共 " + run.totalItems
+                  : ""}
               </Text>
             </View>
             <Text className="text-label text-accent">{activeRun ? "查看进度" : "继续"}</Text>

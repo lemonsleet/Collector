@@ -523,6 +523,111 @@ export async function countVisible(filter?: ItemFilterInput): Promise<number> {
   return row?.count ?? 0;
 }
 
+/** Rows the Feed asks for per page; also the unit the cursor advances by. */
+export const FEED_PAGE_SIZE = 50;
+
+/** Cursor value for listRecent(): the page's last row as "savedAt:id". */
+export function encodeCursor(item: Item): string {
+  return String(item.savedAt) + ":" + item.id;
+}
+
+export interface FeedPage {
+  readonly items: readonly Item[];
+  /** Pass to the next listFeedPage() call; null means this was the last page. */
+  readonly nextCursor: string | null;
+}
+
+/**
+ * One Feed page plus the cursor that reads the next one.
+ *
+ * "Is there more" is answered by asking for one row beyond the page instead of
+ * running a second COUNT: the extra row is dropped before returning, and its
+ * presence is exactly the has-more signal. One read, one window, no way for the
+ * footer and the list to disagree about where the end is.
+ *
+ * The cap is 199 so the +1 probe stays inside listRecent()'s own 200-row limit.
+ */
+export async function listFeedPage(options: {
+  readonly limit?: number;
+  readonly cursor?: string | null;
+  readonly filter?: ItemFilterInput;
+}): Promise<FeedPage> {
+  const requested = Math.trunc(options.limit ?? FEED_PAGE_SIZE);
+  const limit = Math.max(1, Math.min(199, requested));
+  const rows = await listRecent(limit + 1, options.cursor ?? null, options.filter);
+  const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
+  const hasMore = rows.length > limit && last !== undefined;
+  return { items, nextCursor: hasMore ? encodeCursor(last) : null };
+}
+
+/**
+ * item_source_meta key the Bilibili importer writes for a favorite whose
+ * platform row carries attr != 0 (gone / private): "1" invalid, "0" fine.
+ *
+ * It stays in the side table rather than becoming an items column on purpose:
+ * marking an item invalid is metadata about the source, and it must never touch
+ * the search index or force a schema migration.
+ */
+export const SOURCE_META_INVALID = "invalid";
+
+/** Read one item_source_meta value (written as JSON); null when absent. */
+export async function readSourceMeta(itemId: string, key: string): Promise<string | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ value_json: string }>(
+    "SELECT value_json FROM item_source_meta WHERE item_id = ? AND key = ? LIMIT 1;",
+    itemId,
+    key,
+  );
+  if (row === null) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(row.value_json);
+    return typeof parsed === "string" ? parsed : String(parsed);
+  } catch {
+    return row.value_json;
+  }
+}
+
+/** True when the source marked this item as gone (已失效). */
+export async function isItemInvalid(itemId: string): Promise<boolean> {
+  return (await readSourceMeta(itemId, SOURCE_META_INVALID)) === "1";
+}
+
+/**
+ * Which of `itemIds` are marked invalid, in one query per chunk.
+ *
+ * The Feed and the category page ask this once for the page they are about to
+ * render, so the badge costs one extra read per page instead of a lookup per
+ * card (and never an N+1 over the list).
+ */
+export async function listInvalidItemIds(itemIds: readonly string[]): Promise<Set<string>> {
+  const invalid = new Set<string>();
+  if (itemIds.length === 0) {
+    return invalid;
+  }
+  const db = await getDatabase();
+  // SQLite's default host-parameter limit is 999; chunk so a big batch cannot fail.
+  for (let offset = 0; offset < itemIds.length; offset += 500) {
+    const chunk = itemIds.slice(offset, offset + 500);
+    const placeholders = chunk.map(() => "?").join(", ");
+    const rows = await db.getAllAsync<{ item_id: string }>(
+      "SELECT item_id FROM item_source_meta WHERE key = ? AND value_json = ? " +
+        "AND item_id IN (" +
+        placeholders +
+        ");",
+      SOURCE_META_INVALID,
+      JSON.stringify("1"),
+      ...chunk,
+    );
+    for (const row of rows) {
+      invalid.add(row.item_id);
+    }
+  }
+  return invalid;
+}
+
 /**
  * Full-text search over local data only (ARCHITECTURE §3.3, PRD §7.4).
  *

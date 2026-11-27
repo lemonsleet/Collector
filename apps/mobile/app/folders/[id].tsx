@@ -1,16 +1,17 @@
 import type { Item } from "@collector/core";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, FlatList, Text, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../../src/data/changeBus";
 import {
   getFolder,
-  listItemsInFolder,
+  listItemsInFolderPage,
   removeItemFromFolder,
   type FolderSummary,
 } from "../../src/data/folderRepo";
+import { listInvalidItemIds } from "../../src/data/itemRepo";
 import { t } from "../../src/i18n/copy";
 import {
   EmptyState,
@@ -23,13 +24,18 @@ import { error as hapticError, warning as hapticWarning } from "../../src/ui/hap
 import { cardState, coverSource, displayDomain, displayTitle } from "../../src/ui/itemView";
 import { layout } from "../../src/ui/tokens";
 import { useToast } from "../../src/ui/toast";
+import { useColors } from "../../src/ui/useColors";
 
-/** One page is enough for a personal library (<=1000 items, PRD §3.1). */
-const PAGE_SIZE = 200;
+/** Same page size as the Feed, so the two lists feel identical to scroll. */
+const PAGE_SIZE = 50;
 
 /**
  * One category's items (PRD P9). Removing a row only deletes the folder_items
  * link, never the item, so the collection count is unchanged by this screen.
+ *
+ * Paging mirrors the Feed: 50 rows first, cursor at the bottom, a one-line
+ * footer. The invalid badge comes from item_source_meta, so an imported
+ * favorite that the platform reports as gone is marked here too.
  */
 export default function FolderDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[] }>();
@@ -40,17 +46,25 @@ export default function FolderDetailScreen() {
 
   const [folder, setFolder] = useState<FolderSummary | null>(null);
   const [items, setItems] = useState<Item[]>([]);
+  const [invalidIds, setInvalidIds] = useState<ReadonlySet<string>>(new Set<string>());
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
 
   const load = useCallback(async (): Promise<void> => {
     try {
-      const [nextFolder, nextItems] = await Promise.all([
+      const [nextFolder, page] = await Promise.all([
         getFolder(id),
-        listItemsInFolder(id, PAGE_SIZE),
+        listItemsInFolderPage(id, { limit: PAGE_SIZE }),
       ]);
+      const invalid = await listInvalidItemIds(page.items.map((item) => item.id));
       setFolder(nextFolder);
-      setItems(nextItems);
+      setItems([...page.items]);
+      setInvalidIds(invalid);
+      setNextCursor(page.nextCursor);
+      setLoadMoreFailed(false);
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -58,6 +72,35 @@ export default function FolderDetailScreen() {
       setLoading(false);
     }
   }, [id]);
+
+  const loadMore = useCallback(async (): Promise<void> => {
+    if (nextCursor === null || loadingMore) {
+      return;
+    }
+    setLoadingMore(true);
+    setLoadMoreFailed(false);
+    try {
+      const page = await listItemsInFolderPage(id, { limit: PAGE_SIZE, cursor: nextCursor });
+      const invalid = await listInvalidItemIds(page.items.map((item) => item.id));
+      setItems((current) => {
+        const seen = new Set(current.map((item) => item.id));
+        return [...current, ...page.items.filter((item) => !seen.has(item.id))];
+      });
+      setInvalidIds((current) => {
+        const merged = new Set(current);
+        for (const itemId of invalid) {
+          merged.add(itemId);
+        }
+        return merged;
+      });
+      setNextCursor(page.nextCursor);
+    } catch {
+      // Rows already on screen stay; only the footer offers a retry.
+      setLoadMoreFailed(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [id, loadingMore, nextCursor]);
 
   useFocusEffect(
     useCallback(() => {
@@ -188,6 +231,16 @@ export default function FolderDetailScreen() {
             paddingBottom: layout.listBottomPadding,
           }}
           ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+          onEndReached={() => void loadMore()}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            <FolderFooter
+              loading={loadingMore}
+              failed={loadMoreFailed}
+              atEnd={nextCursor === null}
+              onRetry={() => void loadMore()}
+            />
+          }
           renderItem={({ item }) => (
             <View className="flex-row items-center">
               <View className="flex-1">
@@ -199,6 +252,7 @@ export default function FolderDetailScreen() {
                   summary={item.summary}
                   platform={item.platform}
                   savedAt={item.savedAt}
+                  invalid={invalidIds.has(item.id)}
                   onPress={() =>
                     router.push({ pathname: "/item/[id]", params: { id: item.id } })
                   }
@@ -218,4 +272,51 @@ export default function FolderDetailScreen() {
       )}
     </View>
   );
+}
+
+/** Same three states as the Feed footer, one row tall each. */
+function FolderFooter({
+  loading,
+  failed,
+  atEnd,
+  onRetry,
+}: {
+  readonly loading: boolean;
+  readonly failed: boolean;
+  readonly atEnd: boolean;
+  readonly onRetry: () => void;
+}) {
+  const colors = useColors();
+  if (failed) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="加载失败，重试"
+        onPress={onRetry}
+        className="min-h-11 items-center justify-center active:opacity-70"
+      >
+        <Text className="text-meta text-danger">加载失败 · 重试</Text>
+      </Pressable>
+    );
+  }
+  if (loading) {
+    return (
+      <View
+        style={{ height: 44 }}
+        className="flex-row items-center justify-center"
+        accessibilityState={{ busy: true }}
+        accessibilityLabel="正在加载更多"
+      >
+        <ActivityIndicator size="small" color={colors.accent} />
+      </View>
+    );
+  }
+  if (atEnd) {
+    return (
+      <View style={{ height: 44 }} className="items-center justify-center">
+        <Text className="text-meta text-ink-subtle">没有更多了</Text>
+      </View>
+    );
+  }
+  return <View style={{ height: 44 }} />;
 }

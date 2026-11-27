@@ -7,6 +7,7 @@ export { FolderFilterChips } from "./FolderFilterChips";
 export { FolderNameDialog } from "./FolderNameDialog";
 export { FolderPicker } from "./FolderPicker";
 export { IconButton, type IoniconName } from "./IconButton";
+export { InvalidBadge } from "./InvalidBadge";
 export { ItemCard } from "./ItemCard";
 export { KeyInput } from "./KeyInput";
 export { OfflineBanner } from "./OfflineBanner";

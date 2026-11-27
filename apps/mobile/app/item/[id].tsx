@@ -14,7 +14,14 @@ import {
   removeItemFromFolder,
   type FolderSummary,
 } from "../../src/data/folderRepo";
-import { getById, getEnrichError, restore, softDelete, updateNotes } from "../../src/data/itemRepo";
+import {
+  getById,
+  getEnrichError,
+  isItemInvalid,
+  restore,
+  softDelete,
+  updateNotes,
+} from "../../src/data/itemRepo";
 import { retryEnrich } from "../../src/data/ingest";
 import { t } from "../../src/i18n/copy";
 import { useAiConfigStore } from "../../src/state/aiStore";
@@ -26,6 +33,7 @@ import {
   ErrorState,
   FolderPicker,
   IconButton,
+  InvalidBadge,
   OfflineBanner,
   PlatformChip,
   PulsingDots,
@@ -67,6 +75,8 @@ export default function ItemDetailScreen() {
   const [loading, setLoading] = useState(seed === undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [enrichError, setEnrichError] = useState<string | null>(null);
+  /** item_source_meta says the source is gone; the page still opens. */
+  const [invalid, setInvalid] = useState(false);
   const [notes, setNotes] = useState(seed?.notes ?? "");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [retrying, setRetrying] = useState(false);
@@ -108,6 +118,7 @@ export default function ItemDetailScreen() {
             setNotes(next.notes ?? "");
           }
           setEnrichError(await getEnrichError(id));
+          setInvalid(await isItemInvalid(id));
         }
       } catch (cause) {
         if (active) {
@@ -138,6 +149,7 @@ export default function ItemDetailScreen() {
           }
           if (next !== null) {
             setEnrichError(await getEnrichError(id));
+            setInvalid(await isItemInvalid(id));
           }
         } catch {
           // Keep the last rendered item; the next change event retries the read.
@@ -327,6 +339,20 @@ export default function ItemDetailScreen() {
     }
   }, [item, offline, show]);
 
+  /**
+   * Original-page entry for a source-marked-invalid item.
+   *
+   * The hint is a toast, not a dialog: it must not become a gate. The user
+   * collected this on purpose and the page may still answer (Bilibili sometimes
+   * flags a favorite that is merely private), so the open still happens.
+   */
+  const onOpenOriginalPressed = useCallback((): void => {
+    if (invalid) {
+      show({ kind: "already", text: "内容可能已删除", durationMs: 2500 });
+    }
+    void onOpenOriginal();
+  }, [invalid, onOpenOriginal, show]);
+
   const onRetry = useCallback(async (): Promise<void> => {
     if (item === null) {
       return;
@@ -460,9 +486,14 @@ export default function ItemDetailScreen() {
           ) : null}
         </View>
 
-        {isLowConfidence ? (
-          <View className="mt-2">
-            <ConfidenceBadge size="md" />
+        {isLowConfidence || invalid ? (
+          <View className="mt-2 flex-row items-center">
+            {invalid ? <InvalidBadge size="md" /> : null}
+            {isLowConfidence ? (
+              <View className={invalid ? "ml-2" : ""}>
+                <ConfidenceBadge size="md" />
+              </View>
+            ) : null}
           </View>
         ) : null}
 
@@ -550,13 +581,17 @@ export default function ItemDetailScreen() {
           <View className="mt-6">
             {youtubeGone ? (
               <Text className="mb-2 text-meta text-ink-muted">平台可能已删除或设为私密</Text>
+            ) : invalid ? (
+              <Text className="mb-2 text-meta text-ink-muted">
+                内容可能已删除，仍可尝试打开
+              </Text>
             ) : null}
             <Button
               label={openLabel}
               variant="secondary"
               block
               disabled={offline}
-              onPress={() => void onOpenOriginal()}
+              onPress={onOpenOriginalPressed}
               leftIcon={
                 <Ionicons
                   name="open-outline"
