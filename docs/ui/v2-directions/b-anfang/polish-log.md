@@ -294,3 +294,85 @@ YouTube 技术频道、Bilibili 视频（UP 主名 `阿树的工作间` 保留�
 ### 没动的
 
 大屏列表一屏 1.7 条、`Re-summarise` 的中性胶囊——主人仍未回复，保持原样。
+
+---
+
+## 第 7 轮（抽屉面板 + 图标库对齐 + My Categories）
+
+**截了哪几张**：`_r7s4`（分类页，抽屉关闭）、`_r7s5`（分类页，抽屉打开），两屏 780×1688 并排比对
+列表位置是否移动；整板 `board.png`。
+
+### ① 图标面板：行内展开 → 底部抽屉
+
+上一轮点图标后，面板直接撑在分类行下面，把整页顶下去。这有两个问题：
+一是**列表位移**——用户刚点的那个分类会被推走，视线丢失；二是它长得像"表单展开"，
+不像 B 的底部面板语言（卡片 ⋯ 那个面板已经是抽屉了）。
+
+改成 `.sheetwrap`（遮罩 + 底部 sheet）后：
+- 面板从底部升起，圆角 24 上沿，顶部 36×4 抓手——和卡片 ⋯ 面板**同一套**；
+- 遮罩用 `bg.overlay`（`rgba(0,0,0,.66)`），背景压暗但**完全不动**；
+- 高度按内容（标题行 + 3 行 × 6 格 + 说明），没有写死；
+- 点遮罩或下滑关闭（实现层用 `react-native-screens` 的 sheet，样张只表达视觉）。
+
+**验证方式**：在抽屉打开的那屏用 `getBoundingClientRect` 量了系统行和 9 个树行的 top：
+`sys:[106,160] rows:[258,308,352,394,436,480,524,574,624] exportTop:690 scrollTop:0`，
+和关闭态完全一致——**列表一格没动**，只是被压暗。
+
+### ② 图标库顺序对齐 MaterialCommunityIcons
+
+按主人给的 18 个 key 逐个核对，顺序本来就是对的，没有重画：
+
+| # | key | # | key |
+|---|---|---|---|
+| 1 | folder-outline | 10 | filmstrip |
+| 2 | folder-open-outline | 11 | coffee-outline |
+| 3 | bookmark-outline | 12 | music |
+| 4 | archive-outline | 13 | terrain |
+| 5 | book-outline | 14 | map-marker-outline |
+| 6 | code-tags | 15 | star-outline |
+| 7 | database-outline | 16 | lightbulb-outline |
+| 8 | image-outline | 17 | link-variant |
+| 9 | camera-outline | 18 | tray-full |
+
+格子顺序 = 这个数组顺序，`grid-template-columns: repeat(6,1fr)` 从左到右、从上到下。
+尺寸 22px、stroke 1.6、全部单色（`currentColor`），选中项靠 `accent` 上色，不换彩色图标。
+
+### ③ 加回 `My Categories`
+
+系统块**仍然无标题**，用户块有标题，靠这个不对称分区：
+
+```
+[ Saved    ]
+[ Archived ]              ← 无标题，直接排最上
+
+My Categories             ← 12px mono, ink.tertiary
+[ Tech ... ]
+
+[ Export backup ]
+```
+
+标题右边**没有** `New`——新建已经是 FAB 了，再加文字动作就是两个入口。
+间距：加了标题后原来的 22px 会变成"标题上方 22 + 标题下方 8 + 块上方 22"，太重；
+改成 **标题 padding-top 18 / padding-bottom 8**，块的 `margin-top` 归零（`.myhead + .usergroup{margin-top:0}`），
+总间距落在 26px，和之前 22px 的视觉重量相当。
+
+### 顺带修的 FAB 遮挡
+
+分类页 FAB 压住 `Export backup` 行的右侧，`JSON · 32 items` 被遮一半。
+按主人给的口径：`.cat .export{padding:15px 72px 15px 16px}`——右侧留 56（FAB 直径）+ 16 = **72px**。
+现在 `export` 的右边界是 374、FAB 左边界是 316，文字区止于 272，**永远在 FAB 左边**。
+
+### 本轮最伤的三处
+
+1. **加标题后导出块又被挤出屏幕。** `My Categories` 占掉约 40px，`export` 的 top 从 690 掉到 737，
+   底部 788 直接压在 Tab 栏（764）下面。逐项收：标题 padding 24→18、树行 52/46/44→50/44/42、
+   系统行 58→54、块内 padding 4→2、export margin-top 20→14。收到 `export` 底 741 < 764，露出。
+   **没有删任何一行分类**。
+2. **抽屉打开时背景压暗但列表跟着滚了。** 第一版把 sheet 放在 `.scroll` 里面，`.scroll` 被撑高就滚了。
+   移到 `.screen` 下、`.scroll` 之外，`position:absolute;inset:0`，列表不动。
+3. **选中格的描边和图标同色，看不出边界。** `box-shadow:inset 0 0 0 1.5px accent` + `accent-soft` 底，
+   在近黑上偏暗。把描边从 1px 提到 1.5px，并把格子底色从 `bg-sunken` 换成 `accent-soft`，才读得出"选中"。
+
+### 没动的
+
+大屏列表密度、`Re-summarise` 的中性胶囊。

@@ -391,9 +391,9 @@ svg{display:block}
 .tnode{display:block}
 
 .trow{position:relative;display:flex;align-items:center;gap:10px;
-  height:52px;padding:0 16px;font-size:16px;color:var(--ink-primary)}
-.trow.d1{height:46px;padding-left:40px;color:var(--ink-secondary)}
-.trow.d2{height:44px;padding-left:64px;color:var(--ink-tertiary)}
+  height:50px;padding:0 16px;font-size:16px;color:var(--ink-primary)}
+.trow.d1{height:44px;padding-left:40px;color:var(--ink-secondary)}
+.trow.d2{height:42px;padding-left:64px;color:var(--ink-tertiary)}
 .trow.d3{height:46px;padding-left:88px;color:var(--ink-tertiary)}
 
 /* the caret is a disclosure control, not a divider */
@@ -417,28 +417,50 @@ svg{display:block}
 .trow.sel .tcount{color:var(--accent-default);opacity:.8}
 
 /* system block sits one step deeper in tone so it separates without a heading */
-.sysgroup{background:var(--bg-surface);border-radius:18px;padding:4px 0;overflow:hidden;opacity:.96}
-.sysrow{height:58px;display:flex;align-items:center;gap:12px;padding:0 16px;font-size:16px;color:var(--ink-primary)}
+.sysgroup{background:var(--bg-surface);border-radius:18px;padding:2px 0;overflow:hidden;opacity:.96}
+.sysrow{height:54px;display:flex;align-items:center;gap:12px;padding:0 16px;font-size:16px;color:var(--ink-primary)}
 .sysrow .tico{color:var(--ink-secondary)}
 .sysrow .ri-t{flex:1}
 .sysrow .ri-n{font-family:var(--mono);font-size:12px;color:var(--ink-tertiary)}
 .sysrow .chev{color:var(--ink-tertiary);display:flex;opacity:.7}
 
 /* user block: same surface, but a full 24px gap above it is the only separator */
-.usergroup{background:var(--bg-surface);border-radius:18px;padding:4px 0;overflow:hidden;margin-top:22px}
-.cat .export{margin-top:20px}
+.usergroup{background:var(--bg-surface);border-radius:18px;padding:2px 0;overflow:hidden;margin-top:22px}
+.cat .export{margin-top:14px}
 
-/* ---- icon picker ---- */
-.iconpanel{margin-top:14px;background:var(--bg-surface);border-radius:18px;padding:16px}
-.iconpanel .ip-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px}
-.iconpanel .ip-t{font-size:16px;font-weight:600;color:var(--ink-primary)}
-.iconpanel .ip-s{font-size:13px;color:var(--ink-tertiary)}
-.icongrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+
+/* Tags page: the label above the filtered item list (not a section heading of the Categories kind) */
+.taghead{display:flex;align-items:baseline;justify-content:space-between;
+  padding:18px 2px 10px;font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--ink-tertiary)}
+.taghead .mono{letter-spacing:.06em}
+
+/* ============ v5 · icon drawer (bottom sheet, list does not move) ============ */
+.sheetwrap{position:absolute;inset:0;z-index:20}
+.sheetscrim{position:absolute;inset:0;background:var(--bg-overlay)}
+.sheet.icon-sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg-surface);
+  border-radius:24px 24px 0 0;padding:10px 0 20px;
+  box-shadow:0 -18px 48px -24px rgba(0,0,0,.8)}
+.sheet.icon-sheet .grab{width:36px;height:4px;border-radius:999px;background:var(--line-strong);margin:0 auto 14px}
+.ish-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 20px 16px}
+.ish-t{font-size:17px;line-height:24px;font-weight:600;color:var(--ink-primary)}
+.ish-s{font-size:13px;line-height:18px;color:var(--ink-tertiary)}
+.icongrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:0 20px}
 .iconcell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;
   border-radius:12px;background:var(--bg-sunken);color:var(--ink-secondary)}
 .iconcell.on{background:var(--accent-soft);color:var(--accent-default);
   box-shadow:inset 0 0 0 1.5px var(--accent-default)}
-.ip-foot{margin-top:14px;font-size:13px;line-height:19px;color:var(--ink-tertiary)}
+.ish-foot{padding:16px 20px 0;font-size:13px;line-height:19px;color:var(--ink-tertiary)}
+
+/* My Categories: the user block keeps a label, the system block does not */
+.myhead{font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--ink-tertiary);
+  padding:18px 2px 8px}
+
+/* the export row must clear the FAB (56) plus its margin (16) */
+.cat .export{padding:15px 72px 15px 16px}
+.cat .export .ex-n{margin-left:auto}
+
+/* the label carries the separation; the block no longer needs its own top margin */
+.myhead + .usergroup{margin-top:0}
 
 .board{padding:0}
 .phone{border-radius:0;box-shadow:none}
@@ -453,6 +475,7 @@ svg{display:block}
             <div class="sysrow"><span class="tico locked"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v17l-6-4-6 4z"/></svg></span><span class="ri-t">Saved</span><span class="ri-n mono">24</span><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></span></div>
             <div class="sysrow"><span class="tico locked"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="4" rx="1"/><path d="M5 9v9.5h14V9"/><path d="M10 13h4"/></svg></span><span class="ri-t">Archived</span><span class="ri-n mono">8</span><span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></span></div>
           </div>
+          <div class="myhead">My Categories</div>
           <div class="usergroup">
             <div class="tnode open">
               <div class="trow d0"><span class="tcaret"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.5 15.5 12 9 18.5"/></svg></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5V11"/><path d="M3.5 19l2.2-6.5h15L18.5 19z"/></svg></span><span class="tlabel">Tech</span><span class="tcount mono">18</span></div>
@@ -466,7 +489,7 @@ svg{display:block}
               <div class="trow d0"><span class="tcaret"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.5 15.5 12 9 18.5"/></svg></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg></span><span class="tlabel">Photography</span><span class="tcount mono">12</span></div>
             </div>
             <div class="tnode"><div class="trow d0"><span class="tcaret"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.5 15.5 12 9 18.5"/></svg></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5A1.5 1.5 0 0 0 20 18.5z"/></svg></span><span class="tlabel">Reading</span><span class="tcount mono">9</span></div></div>
-<div class="tnode"><div class="trow d0 leaf"><span class="tcaret"></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5h4l1.5 3h6l1.5-3h4"/><path d="M5.5 5h13l2 7.5v5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-5z"/></svg></span><span class="tlabel">Unsorted</span><span class="tcount mono">3</span></div></div>
+            <div class="tnode"><div class="trow d0 leaf"><span class="tcaret"></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5h4l1.5 3h6l1.5-3h4"/><path d="M5.5 5h13l2 7.5v5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-5z"/></svg></span><span class="tlabel">Unsorted</span><span class="tcount mono">3</span></div></div>
           </div>
           <div class="export">
             <span class="ri-t">Export backup</span>

@@ -441,3 +441,68 @@ B 的整个立场是"缩略图是页面上唯一的光"，在光源上盖一个 
 | 分类图标 | 24px 描边 1.6，命中区 32px，圆角 9 |
 | 图标面板 | 6 列网格，格子 1:1，圆角 12，选中 `accent-soft` + 1.5px accent 内描边 |
 | 系统行 | 高 58，右侧 chevron，图标不可改 |
+
+---
+
+## 10. v3.2 修订（2026-11-28，第 7 轮）
+
+### 10.1 图标选择：行内展开 → 底部抽屉
+
+第 6 轮点图标后，面板撑在分类行下面，把整页顶下去。两个毛病：
+
+1. **列表位移**——用户刚点的那个分类被推走，视线断掉；
+2. **语言不一致**——卡片 ⋯ 用的是底部抽屉，图标却用行内展开，同一个 App 两套面板。
+
+改成抽屉后与 ⋯ 面板同源：圆角 24 上沿、36×4 抓手、`bg.overlay` 遮罩、点遮罩或下滑关闭。
+面板高度按内容走（标题行 + 3×6 网格 + 说明），不写死。
+
+**关键约束：列表不动。** 实现上 sheet 挂在 `.screen` 下、`.scroll` 之外，
+`position:absolute;inset:0;z-index:20`，所以它只覆盖、不参与布局。
+实测抽屉打开前后，系统行与 9 个树行的 `getBoundingClientRect().top` 完全一致。
+
+### 10.2 图标库：MaterialCommunityIcons，18 个 key 固定
+
+实现用 `@expo/vector-icons` 的 MaterialCommunityIcons（7448 个图标，细描边，与 B 的线条语言匹配）。
+样张里的 18 个 SVG 是这些 glyph 的视觉等价物，**顺序严格一一对应**：
+
+| 列 | 第 1 列 | 第 2 列 | 第 3 列 |
+|---|---|---|---|
+| 1 | folder-outline | folder-open-outline | bookmark-outline |
+| 4 | archive-outline | book-outline | code-tags |
+| 7 | database-outline | image-outline | camera-outline |
+| 10 | filmstrip | coffee-outline | music |
+| 13 | terrain | map-marker-outline | star-outline |
+| 16 | lightbulb-outline | link-variant | tray-full |
+
+网格 `repeat(6,1fr)`，从左到右、从上到下就是上表顺序。尺寸 22px、stroke 1.6、单色。
+
+### 10.3 `My Categories`：不对称分区
+
+系统块**无标题**、用户块**有标题**，用这个不对称来分区：
+
+| 块 | 标题 | 行高 | 行内符号 |
+|---|---|---|---|
+| 系统（Saved / Archived） | 无 | 54 | 右侧 chevron |
+| 用户（My Categories） | 12px mono `ink.tertiary` | 50 / 44 / 42 | 左侧 caret 或留空 |
+
+标题右边**不放 `New`**——新建已经是 FAB，再加文字动作就是两个入口。
+
+间距重新算过：加了标题后，原来的 22px 会变成"标题上 22 + 标题下 8 + 块上 22"。
+改成标题 `padding:18px 2px 8px`，块 `margin-top:0`，总间距约 26px，与之前 22px 的视觉重量相当。
+
+### 10.4 FAB 不再压住 Export backup
+
+`.cat .export{padding:15px 72px 15px 16px}`——右侧留 **56（FAB 直径）+ 16 = 72px**。
+实测：export 右边界 374、FAB 左边界 316、文字止于 272，`JSON · 32 items` 完整可见。
+这是按主人给的口径做的，没有隐藏 FAB。
+
+### 10.5 本轮新增/变更的样式
+
+| 组件 | 规格 |
+|---|---|
+| 图标抽屉 | 底部 sheet，圆角 24 上沿，抓手 36×4，遮罩 `bg.overlay` |
+| 抽屉标题行 | 17/24 600 + 副标题 13/18 `ink.tertiary` |
+| 图标网格 | 6 列，格子 1:1，圆角 12，gap 8，内边距 20 |
+| 选中格 | `accent-soft` 底 + 1.5px `accent` 内描边 + accent 图标 |
+| My Categories | 12px mono，letter-spacing .1em，`ink.tertiary` |
+| Export 行 | 右侧内边距 72（FAB 直径 + 16） |
