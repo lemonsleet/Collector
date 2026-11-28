@@ -316,8 +316,9 @@ const en = {
     sendToProviderDescription: "Titles and descriptions go to the provider to build summaries",
     sendToProviderHint: "When off, items are only saved, never summarized.",
     sendToggleSaveFailed: "Could not save",
-    dataSection: "Data",
     aboutSection: "About",
+    dataSection: "Data",
+    storageRow: "Storage used",
     privacyTitle: "Privacy",
     privacyBodyLocal: "Your items, summaries and notes stay on this phone; nothing is uploaded.",
     privacyBodyAi:
@@ -807,8 +808,9 @@ const zh: Copy = {
     sendToProviderDescription: "标题与简介会发送到该服务商，用来生成摘要",
     sendToProviderHint: "关闭后只保存，不生成摘要。",
     sendToggleSaveFailed: "没保存成功",
-    dataSection: "数据",
     aboutSection: "关于",
+    dataSection: "数据",
+    storageRow: "存储占用",
     privacyTitle: "隐私说明",
     privacyBodyLocal: "收藏、摘要和备注只保存在这台手机上，不上传服务器。",
     privacyBodyAi:

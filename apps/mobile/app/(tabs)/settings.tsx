@@ -1,17 +1,19 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Constants from "expo-constants";
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { Directory, Paths } from "expo-file-system";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { exportBackup } from "../../src/data/export";
 import { enqueuePendingSummaries } from "../../src/data/ingest";
 import { t, locale } from "../../src/i18n/copy";
 import { writeSendToProvider } from "../../src/platform/secureStore";
 import { useAiConfigStore } from "../../src/state/aiStore";
 import { useThemeStore, type ThemeMode } from "../../src/state/themeStore";
-import { IconButton, SectionHeader, SettingsRow } from "../../src/ui/components";
-import { error, selection } from "../../src/ui/haptics";
+import { SectionHeader, SettingsRow } from "../../src/ui/components";
+import { error, selection, success as hapticSuccess } from "../../src/ui/haptics";
 import { layout } from "../../src/ui/tokens";
 import { useToast } from "../../src/ui/toast";
 import { useColors } from "../../src/ui/useColors";
@@ -31,7 +33,6 @@ import { useColors } from "../../src/ui/useColors";
  * there is no in-app switcher (owner decision, 2026-11-27).
  */
 export default function SettingsScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { show } = useToast();
 
@@ -46,9 +47,29 @@ export default function SettingsScreen() {
   const [themePending, setThemePending] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
+  // Export moved here from the categories page (v3 requirement). The flow is the
+  // same repository call; only the entry point changed.
+  const [exporting, setExporting] = useState(false);
+  const [exportedPath, setExportedPath] = useState<string | null>(null);
+  const [exportFailed, setExportFailed] = useState(false);
+  const [storageLabel, setStorageLabel] = useState("—");
+  const exportRunRef = useRef(false);
+
   useFocusEffect(
     useCallback(() => {
       void refresh();
+      // Storage is the size of the app's document directory: the SQLite file plus
+      // every locally stored cover. Read on focus so an export or a big import is
+      // reflected when the user comes back to this page.
+      void (async () => {
+        try {
+          const dir = new Directory(Paths.document);
+          const bytes = dir.size;
+          setStorageLabel(bytes === null ? "—" : formatBytes(bytes));
+        } catch {
+          setStorageLabel("—");
+        }
+      })();
     }, [refresh]),
   );
 
@@ -109,21 +130,46 @@ export default function SettingsScreen() {
     }
   };
 
-  const version = Constants.expoConfig?.version ?? "1.0.0";
-
-  const goBack = (): void => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/");
+  /** Build the JSON backup, write it, then hand it to the share sheet. */
+  const onExport = async (): Promise<void> => {
+    if (exportRunRef.current) {
+      return;
+    }
+    exportRunRef.current = true;
+    setExporting(true);
+    setExportFailed(false);
+    setExportedPath(null);
+    try {
+      const outcome = await exportBackup({ appVersion: version });
+      if (outcome.status === "exported") {
+        hapticSuccess();
+        setExportedPath(outcome.displayPath);
+        show({
+          kind: "saved",
+          text: t.settings.export.done(outcome.itemCount, outcome.displayPath),
+        });
+      } else if (outcome.status === "cancelled") {
+        show({ kind: "already", text: t.settings.export.cancelled });
+      } else {
+        error();
+        setExportFailed(true);
+      }
+    } catch {
+      error();
+      setExportFailed(true);
+    } finally {
+      setExporting(false);
+      exportRunRef.current = false;
     }
   };
 
+  const version = Constants.expoConfig?.version ?? "1.0.0";
+
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
-      <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
-        <Text className="text-heading text-ink" accessibilityRole="header">
+      {/* Tab root: no back button, and the title is the page's only header. */}
+      <View className="flex-row items-center px-4" style={{ height: layout.headerHeight }}>
+        <Text className="text-title text-ink" accessibilityRole="header">
           {t.settings.title}
         </Text>
       </View>
@@ -177,6 +223,32 @@ export default function SettingsScreen() {
           />
         </View>
         <Text className="mt-2 text-meta text-ink-subtle">{t.settings.languageHint}</Text>
+
+        {/* 导出备份 lives here (v3 requirement: all data actions in one place).
+            It used to be a disclosure at the bottom of Categories, which made the
+            page that shows the collection the page that exports it. */}
+        <SectionHeader title={t.settings.dataSection} className="mt-6" />
+        <View className="overflow-hidden rounded-xl">
+          <SettingsRow
+            variant="nav"
+            label={t.settings.export.label}
+            value="JSON"
+            onPress={() => void onExport()}
+            bordered
+          />
+          <SettingsRow variant="value" label={t.settings.storageRow} value={storageLabel} />
+        </View>
+        {exporting ? (
+          <Text className="mt-2 text-meta text-ink-subtle">{t.settings.export.busy}</Text>
+        ) : exportedPath !== null ? (
+          <Text className="mt-2 text-meta text-ink-subtle">
+            {t.settings.export.exportedTo(exportedPath)}
+          </Text>
+        ) : exportFailed ? (
+          <Text className="mt-2 text-meta text-danger">{t.settings.export.failed}</Text>
+        ) : (
+          <Text className="mt-2 text-meta text-ink-subtle">{t.settings.localOnly}</Text>
+        )}
 
         <SectionHeader title={t.settings.aboutSection} className="mt-6" />
         <View className="overflow-hidden rounded-xl border border-line">
@@ -266,4 +338,18 @@ function ExpandableRow({
       {open ? <Text className="bg-surface px-4 pb-3 text-meta text-ink-subtle">{body}</Text> : null}
     </View>
   );
+}
+
+/** Human size for the storage row; one decimal above 1 MB, none below. */
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return String(bytes) + " B";
+  }
+  if (bytes < 1024 * 1024) {
+    return (bytes / 1024).toFixed(0) + " KB";
+  }
+  if (bytes < 1024 * 1024 * 1024) {
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  }
+  return (bytes / (1024 * 1024 * 1024)).toFixed(1) + " GB";
 }
