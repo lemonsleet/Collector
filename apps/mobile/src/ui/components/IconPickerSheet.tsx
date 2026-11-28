@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMemo, useState } from "react";
 import {
   Modal,
@@ -41,7 +41,7 @@ const TABS: readonly { readonly id: string; readonly label: string }[] = [
  * list exactly where it was.
  *
  * The catalog itself lives in `src/ui/folderIcons.ts` -- search runs over all
- * 7,448 MaterialCommunityIcons glyph names, and the group tabs are a curated
+ * 7,448 Ionicons glyph names, and the group tabs are a curated
  * keyword layer because the font ships no category metadata.
  */
 export function IconPickerSheet({
@@ -94,7 +94,7 @@ export function IconPickerSheet({
           </View>
 
           <View className="mt-3 h-11 flex-row items-center rounded-lg bg-sunken px-3">
-            <MaterialCommunityIcons name="magnify" size={iconSize.md} color={colors.inkSubtle} />
+            <Ionicons name="search" size={iconSize.md} color={colors.inkSubtle} />
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -113,11 +113,7 @@ export function IconPickerSheet({
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 onPress={() => setQuery("")}
               >
-                <MaterialCommunityIcons
-                  name="close-circle"
-                  size={iconSize.md}
-                  color={colors.inkSubtle}
-                />
+                <Ionicons name="close-circle" size={iconSize.md} color={colors.inkSubtle} />
               </Pressable>
             ) : null}
           </View>
@@ -184,7 +180,7 @@ export function IconPickerSheet({
                         (active ? "border-2 border-accent bg-accent-soft" : "bg-sunken")
                       }
                     >
-                      <MaterialCommunityIcons
+                      <Ionicons
                         name={glyph as never}
                         size={iconSize.lg}
                         color={active ? colors.accent : colors.inkMuted}

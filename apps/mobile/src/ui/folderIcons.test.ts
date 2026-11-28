@@ -61,10 +61,11 @@ describe("searchIcons", () => {
 
   it("ranks the obvious answer first", () => {
     const hits = searchIcons("book");
+    // The outline variant is the answer to "book", not the filled one.
     expect(hits[0]).toBe("book-outline");
-    expect(hits).toContain("book-open-outline");
-    // A substring-only match (`checkbook`) must not outrank the plain name.
-    expect(hits.indexOf("book-outline")).toBeLessThan(hits.indexOf("checkbook"));
+    expect(hits).toContain("bookmarks-outline");
+    // A substring-only match (`logo-facebook`) must not outrank the plain name.
+    expect(hits.indexOf("book-outline")).toBeLessThan(hits.indexOf("logo-facebook"));
   });
 
   it("is case-insensitive and bounded", () => {

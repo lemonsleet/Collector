@@ -4,43 +4,43 @@ import { DEFAULT_FOLDER_ICON } from "../data/folderIconKeys";
  * Icon catalog for the category icon picker (v3 requirement: pick any icon, with
  * search and categories).
  *
- * MaterialCommunityIcons ships 7448 glyphs as a flat `name -> codepoint` map and
- * NO category metadata -- FontAwesome's bundled meta files only split
- * brands/regular/solid, which is a style axis, not a subject one. So the
- * categories below are curated here: a keyword match over the glyph names, which
- * is what makes "show me camera-ish icons" possible at all.
+ * FAMILY: Ionicons, not MaterialCommunityIcons.
  *
- * The catalog is deliberately a UI concern. `folders.icon` stores a plain glyph
- * name (see folderRepo.normalizeFolderIcon), so the database is not tied to this
- * list: adding or regrouping icons never needs a migration.
+ * MCI has more glyphs (7,448 vs 1,357), but on the target device it renders the
+ * WRONG glyph for every name whose codepoint is above U+FFFF: asking for
+ * `folder-outline` (U+F0256) drew `book-music-outline` (U+F1693) instead. The
+ * bundled .ttf is byte-identical to the one on disk and its cmap maps both
+ * codepoints correctly, so the fault is in how the supplementary-plane character
+ * reaches Android's text stack -- not something this app can fix from JS.
+ *
+ * Ionicons renders correctly on the same device (the search, plus and check glyphs
+ * in the running app all come from it), and it has a folder/photo/video/code family
+ * that covers every subject this picker needs. Correct glyphs beat more glyphs.
+ *
+ * The catalog is a UI concern: `folders.icon` stores a plain glyph name, so the
+ * database is not tied to this list and regrouping icons never needs a migration.
  */
 
-/**
- * The tab that opens first: the glyphs a category realistically uses.
- *
- * A curated 18 rather than the full font, because "choose an icon" is a decision
- * people want to make in five seconds; the other tabs and the search exist for the
- * times they want something specific.
- */
+/** The tab that opens first: the glyphs a category realistically uses. */
 export const COMMON_ICONS: readonly string[] = [
   "folder-outline",
   "folder-open-outline",
   "bookmark-outline",
   "archive-outline",
   "book-outline",
-  "code-tags",
-  "database-outline",
+  "code-slash-outline",
+  "server-outline",
   "image-outline",
   "camera-outline",
-  "filmstrip",
-  "coffee-outline",
-  "music",
-  "terrain",
-  "map-marker-outline",
+  "film-outline",
+  "cafe-outline",
+  "musical-notes-outline",
+  "trail-sign-outline",
+  "location-outline",
   "star-outline",
-  "lightbulb-outline",
-  "link-variant",
-  "tray-full",
+  "bulb-outline",
+  "link-outline",
+  "file-tray-outline",
 ];
 
 export interface IconGroup {
@@ -55,39 +55,98 @@ export interface IconGroup {
 /**
  * Subject groups, in tab order after "Common".
  *
- * Every keyword targets the `-outline` family where it exists, because the design
- * language is line icons; the few solid-only glyphs still match and are fine.
- * `limit` keeps a tab browsable instead of a 350-item scroll.
+ * Keywords target the `-outline` family, because the design language is line
+ * icons; a solid glyph that matches the subject is still a better answer than
+ * nothing, so it is not excluded.
  */
 export const ICON_GROUPS: readonly IconGroup[] = [
   {
     id: "media",
     label: "Media",
-    keywords: ["camera", "image", "video", "music", "film", "headphone", "speaker", "play", "record", "microphone", "podcast", "television", "radio"],
+    keywords: [
+      "camera",
+      "image",
+      "images",
+      "videocam",
+      "film",
+      "musical",
+      "mic",
+      "headset",
+      "radio",
+      "tv",
+      "play",
+    ],
     limit: 60,
   },
   {
     id: "reading",
     label: "Reading",
-    keywords: ["book", "bookmark", "library", "newspaper", "note", "script", "magazine", "rss", "pencil", "pen"],
+    keywords: [
+      "book",
+      "bookmark",
+      "library",
+      "newspaper",
+      "document",
+      "reader",
+      "pencil",
+      "create",
+      "school",
+    ],
     limit: 60,
   },
   {
     id: "tech",
     label: "Tech",
-    keywords: ["code", "database", "server", "console", "terminal", "api", "bug", "memory", "chip", "network", "cloud", "linux", "apple", "microsoft", "android", "language-"],
+    keywords: [
+      "code",
+      "terminal",
+      "server",
+      "cloud",
+      "hardware",
+      "wifi",
+      "bug",
+      "analytics",
+      "cube",
+      "git",
+    ],
     limit: 60,
   },
   {
     id: "life",
     label: "Life",
-    keywords: ["coffee", "food", "drink", "gift", "key", "lock", "wrench", "hammer", "lightbulb", "battery", "umbrella", "bag", "home", "heart", "run", "bike", "cart"],
+    keywords: [
+      "cafe",
+      "restaurant",
+      "pint",
+      "gift",
+      "key",
+      "home",
+      "heart",
+      "fitness",
+      "bicycle",
+      "cart",
+      "bag",
+      "umbrella",
+    ],
     limit: 60,
   },
   {
-    id: "files",
-    label: "Files",
-    keywords: ["folder", "file", "tray", "archive", "package", "box", "inbox", "zip", "clipboard", "delete"],
+    id: "places",
+    label: "Places",
+    keywords: [
+      "location",
+      "map",
+      "trail",
+      "compass",
+      "earth",
+      "globe",
+      "airplane",
+      "train",
+      "car",
+      "boat",
+      "sunny",
+      "leaf",
+    ],
     limit: 60,
   },
 ];
@@ -101,7 +160,7 @@ let glyphNameSet: ReadonlySet<string> | null = null;
 /**
  * Every renderable glyph name, sorted, loaded once.
  *
- * A lazy `require` instead of a top-level import: the glyphmap is ~250 KB of JSON
+ * A lazy `require` instead of a top-level import: the glyphmap is ~90 KB of JSON
  * and the feed never needs it, so the picker pays for it the first time it opens.
  */
 function allGlyphNames(): readonly string[] {
@@ -109,7 +168,11 @@ function allGlyphNames(): readonly string[] {
     return glyphNames;
   }
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy on purpose
-  const map = require("@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json") as Record<string, number>;
+  const map =
+    require("@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/Ionicons.json") as Record<
+      string,
+      number
+    >;
   glyphNames = Object.keys(map).sort();
   glyphNameSet = new Set(glyphNames);
   return glyphNames;
@@ -127,9 +190,7 @@ export function isKnownGlyph(name: string): boolean {
  * Icons for one group tab.
  *
  * `common` returns the curated 18; `all` returns every glyph name; anything else
- * filters by that group's keywords. Outline variants are preferred but not
- * required -- a solid-only glyph that matches the subject is still a better
- * answer than nothing.
+ * filters by that group's keywords.
  */
 export function iconsForGroup(groupId: string): readonly string[] {
   if (groupId === "common") {
@@ -145,7 +206,7 @@ export function iconsForGroup(groupId: string): readonly string[] {
   }
   const out: string[] = [];
   for (const name of names) {
-    if (name.includes(DEFAULT_FOLDER_ICON)) {
+    if (name === DEFAULT_FOLDER_ICON) {
       // The default glyph is not an interesting choice; it is what the row shows
       // before the user picks anything, so it never appears in a browse tab.
       continue;
@@ -161,11 +222,11 @@ export function iconsForGroup(groupId: string): readonly string[] {
 }
 
 /**
- * Substring search over the glyph names, with the curated set ranked first.
+ * Substring search over the glyph names, with the outline variant ranked first.
  *
  * Ranking matters: a user typing "book" wants `book-outline` before
- * `account-book-open-outline`. Exact name, then prefix, then the curated 18, then
- * substring -- so the obvious answer is never buried behind a long tail.
+ * `bookmarks-outline`. Exact name, then the outline variant, then prefix, then
+ * the curated 18, then substring -- so the obvious answer is never buried.
  */
 export function searchIcons(query: string, limit = 120): readonly string[] {
   const needle = query.trim().toLowerCase();

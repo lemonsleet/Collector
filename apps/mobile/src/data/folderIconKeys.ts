@@ -1,7 +1,7 @@
 /**
  * The icon stored on a category (`folders.icon`, schema v4).
  *
- * WHAT IS STORED: a MaterialCommunityIcons glyph name such as `database-outline`.
+ * WHAT IS STORED: a Ionicons glyph name such as `database-outline`.
  * Not an image, not a numeric id -- a name is readable in the database, survives a
  * font upgrade that keeps the name, and needs no lookup table to interpret.
  *
@@ -20,7 +20,7 @@
 export const DEFAULT_FOLDER_ICON = "folder-outline";
 
 /**
- * Glyph names are lowercase letters, digits and hyphens (MaterialCommunityIcons
+ * Glyph names are lowercase letters, digits and hyphens (Ionicons
  * naming). Anchored so a stored value can never carry quotes, markup or a path.
  */
 const GLYPH_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
