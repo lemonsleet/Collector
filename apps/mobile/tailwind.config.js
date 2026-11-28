@@ -31,17 +31,21 @@ module.exports = {
         success: { DEFAULT: "rgb(var(--c-success) / <alpha-value>)", soft: "rgb(var(--c-success-soft) / <alpha-value>)" },
         warn: { DEFAULT: "rgb(var(--c-warn) / <alpha-value>)", soft: "rgb(var(--c-warn-soft) / <alpha-value>)" },
       },
+      /*
+       * Five rungs, not seven (direction B). `display` (28) is gone: the detail
+       * page title is 24, and nothing in this app is bigger than that.
+       */
       fontSize: {
-        display: ["28px", { lineHeight: "36px", fontWeight: "600" }],
-        title: ["22px", { lineHeight: "30px", fontWeight: "600" }],
+        dtitle: ["24px", { lineHeight: "33px", fontWeight: "600" }],
+        title: ["22px", { lineHeight: "28px", fontWeight: "600" }],
         heading: ["17px", { lineHeight: "24px", fontWeight: "600" }],
-        body: ["16px", { lineHeight: "24px" }],
+        body: ["16px", { lineHeight: "26px" }],
         label: ["16px", { lineHeight: "22px", fontWeight: "500" }],
         meta: ["13px", { lineHeight: "18px" }],
         caption: ["12px", { lineHeight: "16px", fontWeight: "500" }],
       },
-      borderRadius: { xs: "4px", sm: "6px", md: "8px", lg: "12px", xl: "16px" },
-      spacing: { touch: "44px", fab: "56px" },
+      borderRadius: { xs: "2px", sm: "4px", md: "8px", lg: "14px", xl: "18px", sheet: "22px" },
+      spacing: { touch: "44px", fab: "56px", row: "58px" },
     },
   },
 };

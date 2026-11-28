@@ -2,31 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Direction B "Darkroom" palette (docs/ui/v2-directions/b-anfang).
+ *
+ * 22 semantic slots, same names as before -- only the values changed, so no
+ * page source has to learn a new token. The rule that made this swap cheap:
+ * pages reference semantic names, never hues.
+ *
+ * One deliberate asymmetry with the old palette: the DARK set is the one this
+ * design was drawn in (a darkroom is dark), and the light set is the derivation.
+ * Both were measured against WCAG AA; the tightest pair in either scheme is
+ * accent-soft on surface at 5.03 (light).
+ */
 @layer base {
   :root {
-    --c-canvas: 246 246 247;  --c-surface: 255 255 255;  --c-sunken: 239 239 242;
-    --c-overlay: rgba(26,26,30,0.40);
-    --c-ink: 26 26 30;  --c-ink-muted: 85 85 94;  --c-ink-subtle: 101 101 111;
-    --c-ink-disabled: 166 166 174;  --c-ink-inverse: 255 255 255;
-    --c-line: 227 227 231;  --c-line-strong: 210 210 216;
-    --c-accent: 37 99 235;  --c-accent-pressed: 29 78 216;
-    --c-accent-soft: 239 244 254;  --c-accent-inverse: 169 196 255;
-    --c-danger: 192 38 30;   --c-danger-soft: 251 234 232;
+    /* light */
+    --c-canvas: 236 234 228;  --c-surface: 255 255 255;  --c-sunken: 227 225 217;
+    --c-overlay: rgba(23,22,20,0.38);
+    --c-ink: 23 22 20;  --c-ink-muted: 84 83 77;  --c-ink-subtle: 98 97 91;
+    --c-ink-disabled: 168 167 159;  --c-ink-inverse: 255 255 255;
+    --c-line: 220 218 210;  --c-line-strong: 203 201 193;
+    --c-accent: 26 86 196;  --c-accent-pressed: 21 72 168;
+    --c-accent-soft: 214 225 246;  --c-accent-inverse: 255 255 255;
+    --c-danger: 179 38 30;   --c-danger-soft: 250 233 231;
     --c-success: 31 107 59;  --c-success-soft: 228 241 232;
     --c-warn: 138 75 0;      --c-warn-soft: 251 241 222;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --c-canvas: 14 14 16;  --c-surface: 26 26 30;  --c-sunken: 38 38 43;
-      --c-overlay: rgba(0,0,0,0.60);
-      --c-ink: 242 242 244;  --c-ink-muted: 180 180 188;  --c-ink-subtle: 154 154 164;
-      --c-ink-disabled: 107 107 116;  --c-ink-inverse: 11 16 32;
-      --c-line: 51 51 58;  --c-line-strong: 74 74 83;
-      --c-accent: 126 166 255;  --c-accent-pressed: 168 194 255;
-      --c-accent-soft: 30 42 68;  --c-accent-inverse: 29 78 216;
-      --c-danger: 255 138 128;  --c-danger-soft: 58 31 29;
-      --c-success: 123 214 155; --c-success-soft: 23 46 32;
-      --c-warn: 240 180 41;     --c-warn-soft: 58 46 20;
+      /* dark (the scheme the design was drawn in) */
+      --c-canvas: 8 8 11;  --c-surface: 33 33 40;  --c-sunken: 21 21 26;
+      --c-overlay: rgba(0,0,0,0.66);
+      --c-ink: 223 223 229;  --c-ink-muted: 168 168 178;  --c-ink-subtle: 143 143 153;
+      --c-ink-disabled: 86 86 96;  --c-ink-inverse: 7 19 16;
+      --c-line: 43 43 51;  --c-line-strong: 61 61 70;
+      --c-accent: 91 157 255;  --c-accent-pressed: 122 176 255;
+      --c-accent-soft: 22 35 58;  --c-accent-inverse: 7 19 16;
+      --c-danger: 255 107 107;  --c-danger-soft: 46 23 23;
+      --c-success: 111 215 155; --c-success-soft: 18 37 26;
+      --c-warn: 240 178 74;     --c-warn-soft: 43 33 16;
     }
   }
 }

@@ -6,11 +6,10 @@ import { t } from "../../i18n/copy";
 import { usePlatformStore } from "../../state/platformStore";
 import { relativeTime } from "../format";
 import { platformLabel, statePhrase, type ItemCardState } from "../itemView";
-import { elevationFor } from "../tokens";
+import { elevationFor, iconSize, layout } from "../tokens";
 import { useColors, useIsDark } from "../useColors";
 import { InvalidBadge } from "./InvalidBadge";
-import { PlatformChip } from "./PlatformChip";
-import { StatusPill, type StatusPillState } from "./StatusPill";
+import { TagRail } from "./TagRail";
 
 interface ItemGridCardProps {
   readonly state: ItemCardState;
@@ -20,32 +19,27 @@ interface ItemGridCardProps {
   readonly summary?: string | null;
   readonly platform: Platform;
   readonly savedAt: number;
+  /** One chip plus a "+N" is all that fits; the rail does not scroll here. */
+  readonly tags?: readonly string[];
   readonly invalid?: boolean;
   /** Undefined hides the selection dot; boolean renders it (batch selection). */
   readonly selected?: boolean;
   readonly onPress: () => void;
   readonly onLongPress?: () => void;
+  readonly onMore?: () => void;
   readonly className?: string;
 }
 
 /**
- * Two-column card for the cover grid layout (REQUIREMENTS-V2 §6 决定 6).
+ * Two-column card for the cover grid (REQUIREMENTS-V2 §6 decision 6).
  *
- * Same data, same six states as ItemCard; only the arrangement changes: the
- * cover runs the full card width at 16:9, the title keeps two lines, the summary
- * drops to one and the meta row is unchanged. Nothing here reads the database,
- * so switching layouts never re-reads the feed.
+ * Same data, same six states as ItemCard; the arrangement is what changes: a
+ * shorter cover, a two-line title, ONE line of summary (added after review: the
+ * summary is the product's core value, and a grid without it made the two layouts
+ * feel like two different apps), and a meta row that shows one tag plus a count.
+ *
+ * Nothing here reads the database, so switching layouts never re-reads the feed.
  */
-function pillFor(state: ItemCardState): StatusPillState | null {
-  if (state === "enriching_placeholder" || state === "enriching_titled") {
-    return "enriching";
-  }
-  if (state === "title_only") {
-    return "retry";
-  }
-  return null;
-}
-
 export function ItemGridCard({
   state,
   title,
@@ -54,17 +48,18 @@ export function ItemGridCard({
   summary,
   platform,
   savedAt,
+  tags,
   invalid = false,
   selected,
   onPress,
   onLongPress,
+  onMore,
   className,
 }: ItemGridCardProps) {
   const dark = useIsDark();
   const colors = useColors();
   const defs = usePlatformStore((store) => store.defs);
   const label = platformLabel(platform, defs);
-  const pill = pillFor(state);
   const showCover = coverUrl !== null && coverUrl !== undefined && coverUrl.length > 0;
   const coverIsPlaceholder =
     state === "enriching_placeholder" || state === "title_only" || !showCover;
@@ -83,11 +78,14 @@ export function ItemGridCard({
       onPress={onPress}
       onLongPress={onLongPress}
       style={elevationFor("card", dark)}
-      className={"overflow-hidden rounded-xl border border-line bg-surface active:opacity-70 " + (className ?? "")}
+      className={"overflow-hidden rounded-xl bg-surface active:opacity-70 " + (className ?? "")}
     >
-      <View style={{ aspectRatio: 16 / 9 }} className="w-full items-center justify-center bg-sunken">
+      <View
+        style={{ height: layout.gridCoverHeight }}
+        className="w-full items-center justify-center bg-sunken"
+      >
         {coverIsPlaceholder ? (
-          <Text className="px-2 text-center text-meta text-ink-subtle" numberOfLines={2}>
+          <Text className="px-3 text-center text-meta text-ink-subtle" numberOfLines={2}>
             {domain !== undefined && domain.length > 0 ? domain : label}
           </Text>
         ) : (
@@ -101,7 +99,7 @@ export function ItemGridCard({
           <View className="absolute right-2 top-2">
             <Ionicons
               name={selected ? "checkmark-circle" : "ellipse-outline"}
-              size={24}
+              size={iconSize.lg}
               color={selected ? colors.accent : colors.inkInverse}
             />
           </View>
@@ -109,19 +107,44 @@ export function ItemGridCard({
       </View>
 
       <View className="p-3">
-        <Text className="text-heading text-ink" numberOfLines={2} style={{ height: 48 }}>
-          {title}
-        </Text>
+        <View className="flex-row items-start">
+          <Text className="flex-1 text-heading text-ink" numberOfLines={2}>
+            {title}
+          </Text>
+          {onMore !== undefined ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.menu.title}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={(event) => {
+                event.stopPropagation();
+                onMore();
+              }}
+              className="-mr-1.5 ml-1 h-7 w-7 items-center justify-center rounded-full active:bg-sunken"
+            >
+              <Ionicons name="ellipsis-horizontal" size={iconSize.sm} color={colors.inkSubtle} />
+            </Pressable>
+          ) : null}
+        </View>
+
         <Text className="mt-1 text-body text-ink-muted" numberOfLines={1}>
-          {summary ?? ""}
+          {state === "enriching_placeholder"
+            ? ""
+            : state === "enriching_titled"
+              ? t.item.summaryPending
+              : (summary ?? "")}
         </Text>
-        <View className="mt-2 h-5 flex-row items-center">
-          <PlatformChip platform={platform} size="sm" />
-          <Text className="ml-2 text-meta text-ink-subtle" numberOfLines={1}>
-            {relativeTime(savedAt)}
+
+        <View className="mt-2 h-6 flex-row items-center">
+          <Text className="text-meta text-ink-subtle" numberOfLines={1}>
+            {label} · {relativeTime(savedAt)}
           </Text>
           <View className="flex-1" />
-          {invalid ? <InvalidBadge /> : pill !== null ? <StatusPill state={pill} /> : null}
+          {invalid ? (
+            <InvalidBadge />
+          ) : tags !== undefined && tags.length > 0 ? (
+            <TagRail tags={tags} maxVisible={1} fadeWidth={0} compact />
+          ) : null}
         </View>
       </View>
     </Pressable>

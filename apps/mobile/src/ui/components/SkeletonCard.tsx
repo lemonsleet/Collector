@@ -8,6 +8,13 @@ interface SkeletonCardProps {
   readonly variant: "card" | "detail";
 }
 
+/**
+ * Loading placeholder shaped like the real thing (direction B).
+ *
+ * The card variant mirrors ItemCard's new geometry -- a bleed cover block, then
+ * the text block -- so the list does not jump when the data lands. A skeleton of
+ * the OLD left-cover layout would resize every row on first paint.
+ */
 export function SkeletonCard({ variant }: SkeletonCardProps) {
   const reduceMotion = useReduceMotion();
   const opacity = useRef(new Animated.Value(reduceMotion ? 0.6 : 0.55)).current;
@@ -41,19 +48,13 @@ export function SkeletonCard({ variant }: SkeletonCardProps) {
   }
 
   return (
-    <Animated.View
-      style={{ opacity, minHeight: layout.cardHeight }}
-      accessible={false}
-      className="flex-row rounded-xl border border-line bg-surface p-3"
-    >
-      <View
-        style={{ width: layout.coverWidth, height: layout.coverHeight }}
-        className="rounded-md bg-sunken"
-      />
-      <View className="ml-3 flex-1 justify-center">
+    <Animated.View style={{ opacity }} accessible={false} className="overflow-hidden rounded-xl bg-surface">
+      <View style={{ height: layout.cardCoverHeight }} className="w-full bg-sunken" />
+      <View className="p-4">
         <View className="h-4 rounded-xs bg-sunken" style={{ width: "70%" }} />
         <View className="mt-3 h-3 rounded-xs bg-sunken" style={{ width: "90%" }} />
-        <View className="mt-3 h-3 rounded-xs bg-sunken" style={{ width: "40%" }} />
+        <View className="mt-2 h-3 rounded-xs bg-sunken" style={{ width: "60%" }} />
+        <View className="mt-4 h-3 rounded-xs bg-sunken" style={{ width: "35%" }} />
       </View>
     </Animated.View>
   );

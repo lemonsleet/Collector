@@ -1,17 +1,17 @@
 import type { Platform, Snippet } from "@collector/core";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image, Pressable, Text, View } from "react-native";
 
 import { t } from "../../i18n/copy";
 import { usePlatformStore } from "../../state/platformStore";
 import { relativeTime } from "../format";
 import { platformLabel, statePhrase, type ItemCardState } from "../itemView";
-import { elevationFor, layout } from "../tokens";
-import { useIsDark } from "../useColors";
+import { elevationFor, iconSize, layout } from "../tokens";
+import { useColors, useIsDark } from "../useColors";
 import { ConfidenceBadge } from "./ConfidenceBadge";
 import { InvalidBadge } from "./InvalidBadge";
-import { PlatformChip } from "./PlatformChip";
 import { PulsingDots } from "./PulsingDots";
-import { StatusPill, type StatusPillState } from "./StatusPill";
+import { TagRail } from "./TagRail";
 
 interface ItemCardProps {
   readonly state: ItemCardState;
@@ -27,6 +27,8 @@ interface ItemCardProps {
   readonly snippet?: Snippet | null;
   readonly platform: Platform;
   readonly savedAt: number;
+  /** Confirmed tag names, rendered as a scrolling rail in the meta row. */
+  readonly tags?: readonly string[];
   /**
    * Source metadata says the item is gone (Bilibili attr != 0). Rendered as a
    * neutral invalid badge; the card is otherwise unchanged because the record is
@@ -39,27 +41,24 @@ interface ItemCardProps {
    * card itself does not change appearance for it.
    */
   readonly onLongPress?: () => void;
+  /** Opens the quick-action sheet. Omitted while batch-selecting. */
+  readonly onMore?: () => void;
   readonly onConfigureAi?: () => void;
   readonly className?: string;
 }
 
 /**
- * Status pill per card state.
+ * Feed card, direction B "Darkroom" (docs/ui/v2-directions/b-anfang).
  *
- * "unorganized" deliberately has no pill: the summary slot already says
- * unorganized next to the configure-AI action, and rendering both was a visible
- * duplicate.
+ * The shape is driven by one rule: the cover is the only light source, so it
+ * bleeds to the card's top edge and the text sits under it, on the raised
+ * surface. No border: in the dark the surface step (1.25:1) already separates the
+ * card from the canvas, and a border would draw a second, competing edge.
+ *
+ * The 6 states still exist and still differ only inside the text block, so a card
+ * never changes height because of what state it is in -- that is what keeps the
+ * list rhythm stable while items are being enriched.
  */
-function pillFor(state: ItemCardState): StatusPillState | null {
-  if (state === "enriching_placeholder" || state === "enriching_titled") {
-    return "enriching";
-  }
-  if (state === "title_only") {
-    return "retry";
-  }
-  return null;
-}
-
 export function ItemCard({
   state,
   title,
@@ -69,18 +68,20 @@ export function ItemCard({
   snippet,
   platform,
   savedAt,
+  tags,
   invalid = false,
   onPress,
   onLongPress,
+  onMore,
   onConfigureAi,
   className,
 }: ItemCardProps) {
   const dark = useIsDark();
+  const colors = useColors();
   // Same registry the chip uses: the accessibility label must match the visible
-  // chip even after a platform is renamed in the platforms table.
+  // platform even after a platform is renamed in the platforms table.
   const defs = usePlatformStore((store) => store.defs);
   const label = platformLabel(platform, defs);
-  const pill = pillFor(state);
   const showCover = coverUrl !== null && coverUrl !== undefined && coverUrl.length > 0;
   const coverIsPlaceholder =
     state === "enriching_placeholder" || state === "title_only" || !showCover;
@@ -97,44 +98,53 @@ export function ItemCard({
       )}
       onPress={onPress}
       onLongPress={onLongPress}
-      style={[{ minHeight: layout.cardHeight }, elevationFor("card", dark)]}
-      className={
-        "flex-row rounded-xl border border-line bg-surface p-3 active:opacity-70 " +
-        (className ?? "")
-      }
+      style={elevationFor("card", dark)}
+      className={"overflow-hidden rounded-xl bg-surface active:opacity-70 " + (className ?? "")}
     >
       <View
-        style={{ width: layout.coverWidth, height: layout.coverHeight }}
-        className="items-center justify-center overflow-hidden rounded-md bg-sunken"
+        style={{ height: layout.cardCoverHeight }}
+        className="w-full items-center justify-center bg-sunken"
       >
         {coverIsPlaceholder ? (
-          <Text className="px-1 text-center text-meta text-ink-subtle" numberOfLines={2}>
+          <Text className="px-4 text-center text-meta text-ink-subtle" numberOfLines={2}>
             {domain !== undefined && domain.length > 0 ? domain : label}
           </Text>
         ) : (
           <Image
             source={{ uri: coverUrl }}
-            style={{ width: layout.coverWidth, height: layout.coverHeight }}
+            style={{ width: "100%", height: "100%" }}
             resizeMode="cover"
           />
         )}
       </View>
 
-      <View className="ml-3 flex-1">
-        <View style={{ height: 48 }}>
-          {state === "enriching_placeholder" ? (
-            <View accessible={false}>
-              <View className="h-4 rounded-xs bg-sunken" style={{ width: "60%" }} />
-              <View className="mt-2 h-4 rounded-xs bg-sunken" style={{ width: "40%" }} />
-            </View>
-          ) : (
-            <Text className="text-heading text-ink" numberOfLines={2} style={{ height: 48 }}>
-              {title}
-            </Text>
-          )}
+      <View className="p-4">
+        {/*
+          One row, title and the more button: the button is a sibling of the text
+          block, not an overlay, so it can never cover the title, the summary or
+          the tag rail no matter how long the title gets.
+        */}
+        <View className="flex-row items-start">
+          <Text className="flex-1 text-heading text-ink" numberOfLines={2}>
+            {title}
+          </Text>
+          {onMore !== undefined ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.menu.title}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              onPress={(event) => {
+                event.stopPropagation();
+                onMore();
+              }}
+              className="-mr-2 ml-2 h-8 w-8 items-center justify-center rounded-full active:bg-sunken"
+            >
+              <Ionicons name="ellipsis-horizontal" size={iconSize.md} color={colors.inkSubtle} />
+            </Pressable>
+          ) : null}
         </View>
 
-        <View style={{ height: 48 }} className="justify-center">
+        <View className="mt-1">
           <SummaryArea
             state={state}
             summary={summary}
@@ -143,21 +153,17 @@ export function ItemCard({
           />
         </View>
 
-        <View style={{ height: 20 }} className="flex-row items-center">
-          <PlatformChip platform={platform} />
-          <Text className="ml-2 text-meta text-ink-subtle" numberOfLines={1}>
-            {relativeTime(savedAt)}
+        <View className="mt-3 h-6 flex-row items-center">
+          <Text className="text-meta text-ink-subtle" numberOfLines={1}>
+            {label} · {relativeTime(savedAt)}
           </Text>
-          <View className="flex-1" />
-          {/*
-           * One trailing slot, not two: the card column is ~188 pt wide and a
-           * platform chip + time already fill half of it, so the invalid badge
-           * and the pill together would overflow on a 360 pt screen. The invalid
-           * marker wins because it is the state the user asked to see; nothing
-           * is lost, since the summary area already spells out the pending and
-           * failed phrases for exactly the two states that have a pill.
-           */}
-          {invalid ? <InvalidBadge /> : pill !== null ? <StatusPill state={pill} /> : null}
+          <View className="mx-2 h-3 w-px bg-line" />
+          {tags !== undefined && tags.length > 0 ? (
+            <TagRail tags={tags} fadeWidth={62} />
+          ) : (
+            <View className="flex-1" />
+          )}
+          {invalid ? <InvalidBadge /> : null}
         </View>
       </View>
     </Pressable>
@@ -236,7 +242,7 @@ function SummaryArea({
     return (
       <View>
         <ConfidenceBadge size="sm" />
-        <Text className="mt-1 text-body text-ink-muted" numberOfLines={1}>
+        <Text className="mt-1 text-body text-ink-muted" numberOfLines={2}>
           {summary ?? ""}
         </Text>
       </View>
