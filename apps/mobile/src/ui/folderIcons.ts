@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- see allGlyphNames(): the
+   glyphmap is loaded lazily so the feed does not pay for ~90 KB of JSON. */
+
 import { DEFAULT_FOLDER_ICON } from "../data/folderIconKeys";
 
 /**
@@ -169,7 +172,6 @@ function allGlyphNames(): readonly string[] {
   }
   // Lazy on purpose: the glyphmap is ~90 KB of JSON and the feed never needs it,
   // so the picker pays for it the first time it opens.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const map =
     require("@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/Ionicons.json") as Record<
       string,
