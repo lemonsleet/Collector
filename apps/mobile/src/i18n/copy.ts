@@ -409,6 +409,8 @@ tagsA11y: (joined: string) => "Tags: " + joined,
     expandA11y: (name: string) => "Expand " + name,
     collapseA11y: (name: string) => "Collapse " + name,
     rowActionsA11y: (name: string) => "Actions for " + name,
+    changeIconA11y: (name: string) => "Change the icon of " + name,
+    iconSaveFailed: "Could not save the icon",
     exportSection: "Export",
   },
   tags: {
@@ -890,6 +892,8 @@ const zh: Copy = {
     expandA11y: (name: string) => "展开 " + name,
     collapseA11y: (name: string) => "收起 " + name,
     rowActionsA11y: (name: string) => name + " 的操作",
+    changeIconA11y: (name: string) => "更换「" + name + "」的图标",
+    iconSaveFailed: "图标没保存",
     exportSection: "导出",
   },
   tags: {

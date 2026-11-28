@@ -1,27 +1,30 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import Constants from "expo-constants";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../../src/data/changeBus";
-import { exportBackup, type ExportProgress } from "../../src/data/export";
 import {
   createFolder,
   deleteFolder,
   listFolderTree,
   moveFolder,
   renameFolder,
+  setFolderIcon,
   type FolderTreeNode,
 } from "../../src/data/folderRepo";
 import { countByArchiveState } from "../../src/data/itemRepo";
 import { t } from "../../src/i18n/copy";
+import { useFeedStore } from "../../src/state/feedStore";
 import {
   ActionSheet,
   Button,
+  Fab,
+  FolderIcon,
   FolderNameDialog,
   IconButton,
+  IconPickerSheet,
   SkeletonCard,
 } from "../../src/ui/components";
 import { folderNameErrorText } from "../../src/ui/folderMessages";
@@ -37,12 +40,6 @@ import { useColors } from "../../src/ui/useColors";
 
 /** Depth whose rows start expanded: two levels visible, everything deeper folded. */
 const DEFAULT_EXPANDED_DEPTH = 0;
-
-/** Progress is only worth showing when the export takes more than one page. */
-const EXPORT_PROGRESS_VISIBLE_OVER = 200;
-
-/** How long the inline "saved to ..." confirmation stays. */
-const EXPORT_DONE_VISIBLE_MS = 5000;
 
 type RowDialog =
   | { readonly mode: "create"; readonly parent: FolderTreeNode | null }
@@ -70,8 +67,9 @@ type RowDialog =
 export default function CategoriesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const colors = useColors();
   const { show } = useToast();
+  const setArchived = useFeedStore((state) => state.setArchived);
+  const setFolder = useFeedStore((state) => state.setFolder);
 
   const [tree, setTree] = useState<FolderTreeNode[]>([]);
   const [counts, setCounts] = useState<{ saved: number; archived: number } | null>(null);
@@ -81,16 +79,8 @@ export default function CategoriesScreen() {
   const [dialog, setDialog] = useState<RowDialog>(null);
   const [actionFor, setActionFor] = useState<FolderTreeNode | null>(null);
   const [moving, setMoving] = useState<FolderTreeNode | null>(null);
-
-  const [exportOpen, setExportOpen] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
-  const [exportedPath, setExportedPath] = useState<string | null>(null);
-  const [exportFailed, setExportFailed] = useState(false);
-  // Refs, not state: a second tap in the same frame must see the guard already set.
-  const exportRunRef = useRef(false);
-  const cancelExportRef = useRef(false);
-  const restoreExportRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Row whose icon is being picked; null keeps the sheet closed. */
+  const [iconFor, setIconFor] = useState<FolderTreeNode | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -128,15 +118,6 @@ export default function CategoriesScreen() {
 
   useEffect(() => subscribeItemsChanged(() => void load()), [load]);
 
-  useEffect(
-    () => () => {
-      if (restoreExportRef.current !== null) {
-        clearTimeout(restoreExportRef.current);
-      }
-    },
-    [],
-  );
-
   const toggle = useCallback((id: string): void => {
     hapticSelection();
     setExpanded((current) => {
@@ -150,26 +131,28 @@ export default function CategoriesScreen() {
     });
   }, []);
 
-  const goBack = (): void => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/");
-    }
-  };
-
   const openSaved = (): void => {
     hapticSelection();
+    void setArchived(false);
+    void setFolder(null);
     router.navigate("/");
   };
 
+  /**
+   * 归档 is a state of the Home tab, not a route (the separate archive screen was
+   * removed): the feed already renders exactly this list, and a second screen for
+   * it meant a second copy of paging, empty states and the card renderer.
+   */
   const openArchived = (): void => {
     hapticSelection();
-    router.push("/archive");
+    void setArchived(true);
+    router.navigate("/");
   };
 
   const openFolder = (node: FolderTreeNode): void => {
-    router.push({ pathname: "/folders/[id]", params: { id: node.id } });
+    hapticSelection();
+    void setFolder(node.id);
+    router.navigate("/");
   };
 
   const onCreate = async (name: string): Promise<string | null> => {
@@ -270,79 +253,18 @@ export default function CategoriesScreen() {
     return flat;
   }, [tree, expanded]);
 
-  const version = Constants.expoConfig?.version ?? "1.0.0";
-
-  const exportProgressText =
-    exportProgress !== null && exportProgress.total > EXPORT_PROGRESS_VISIBLE_OVER
-      ? t.settings.export.progress(exportProgress.written, exportProgress.total)
-      : t.settings.export.busy;
-
-  /** The same export the 设置 page used to run, unchanged: build, write, deliver. */
-  const onExport = async (): Promise<void> => {
-    if (exportRunRef.current) {
-      return;
-    }
-    exportRunRef.current = true;
-    cancelExportRef.current = false;
-    if (restoreExportRef.current !== null) {
-      clearTimeout(restoreExportRef.current);
-      restoreExportRef.current = null;
-    }
-    setExportFailed(false);
-    setExportedPath(null);
-    setExportProgress(null);
-    setExporting(true);
-
-    try {
-      const outcome = await exportBackup({
-        appVersion: version,
-        isCancelled: () => cancelExportRef.current,
-        onProgress: (progress) => setExportProgress(progress),
-      });
-
-      if (outcome.status === "exported") {
-        hapticSuccess();
-        setExportedPath(outcome.displayPath);
-        show({
-          kind: "saved",
-          text: t.settings.export.done(outcome.itemCount, outcome.displayPath),
-        });
-        restoreExportRef.current = setTimeout(() => {
-          setExportedPath(null);
-          restoreExportRef.current = null;
-        }, EXPORT_DONE_VISIBLE_MS);
-        return;
-      }
-
-      if (outcome.status === "cancelled") {
-        show({ kind: "already", text: t.settings.export.cancelled });
-        return;
-      }
-
-      hapticError();
-      setExportFailed(true);
-      show({
-        kind: "failed",
-        text: t.settings.export.failed,
-        actionLabel: t.common.retry,
-        onAction: () => void onExport(),
-      });
-    } finally {
-      setExporting(false);
-      setExportProgress(null);
-      exportRunRef.current = false;
-    }
-  };
-
   const hasAnyFolder = tree.length > 0;
   const showSkeleton = loading && tree.length === 0;
   const showError = loadError !== null && tree.length === 0;
 
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
-      <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
-        <Text className="text-heading text-ink" accessibilityRole="header">
+      {/*
+        No back button: this is a tab root, not a pushed page. The title stays
+        because the tab bar's label is 10-12 pt and the page needs one anchor.
+      */}
+      <View className="flex-row items-center px-4" style={{ height: layout.headerHeight }}>
+        <Text className="text-title text-ink" accessibilityRole="header">
           {t.categories.title}
         </Text>
       </View>
@@ -375,10 +297,13 @@ export default function CategoriesScreen() {
             </View>
           ) : null}
 
-          <Text className="mb-2 mt-2 text-meta font-medium text-ink-subtle">
-            {t.categories.systemSection}
-          </Text>
-          <View className="overflow-hidden rounded-xl border border-line bg-surface">
+          {/*
+            The two system views come first with NO section heading (v3
+            requirement: drop the "System" / "By category" labels). They are two
+            fixed destinations, and a label above two rows was chrome. The user
+            block below does keep its heading -- that asymmetry is the divider.
+          */}
+          <View className="overflow-hidden rounded-xl bg-surface">
             <SystemRow
               icon="bookmark-outline"
               label={t.categories.saved}
@@ -394,24 +319,12 @@ export default function CategoriesScreen() {
             />
           </View>
 
-          <View className="mb-2 mt-6 flex-row items-center">
-            <Text className="flex-1 text-meta font-medium text-ink-subtle">
-              {t.categories.userSection}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.tags.title}
-              hitSlop={hitSlop}
-              onPress={() => router.push("/tags")}
-              className="min-h-8 flex-row items-center active:opacity-70"
-            >
-              <Text className="text-meta text-accent">{t.tags.title}</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.accent} />
-            </Pressable>
-          </View>
+          <Text className="mb-2 mt-6 text-meta font-medium text-ink-subtle">
+            {t.categories.userSection}
+          </Text>
 
           {hasAnyFolder ? (
-            <View className="overflow-hidden rounded-xl border border-line bg-surface">
+            <View className="overflow-hidden rounded-xl bg-surface">
               {rows.map((node) => (
                 <FolderRow
                   key={node.id}
@@ -420,11 +333,12 @@ export default function CategoriesScreen() {
                   onToggle={() => toggle(node.id)}
                   onOpen={() => openFolder(node)}
                   onActions={() => setActionFor(node)}
+                  onPickIcon={() => setIconFor(node)}
                 />
               ))}
             </View>
           ) : (
-            <View className="rounded-xl border border-line bg-surface px-4 py-6">
+            <View className="rounded-xl bg-surface px-4 py-6">
               <Text className="text-label text-ink">{t.categories.emptyUserTitle}</Text>
               <Text className="mt-1 text-meta text-ink-subtle">
                 {t.categories.emptyUserDescription}
@@ -433,37 +347,19 @@ export default function CategoriesScreen() {
           )}
 
           <Text className="mt-3 text-meta text-ink-subtle">{t.categories.deleteHint}</Text>
-
-          <ExportSection
-            open={exportOpen}
-            exporting={exporting}
-            progressText={exportProgressText}
-            exportedPath={exportedPath}
-            failed={exportFailed}
-            onToggle={() => setExportOpen((value) => !value)}
-            onExport={() => void onExport()}
-            onCancel={() => {
-              cancelExportRef.current = true;
-            }}
-          />
         </ScrollView>
       )}
 
-      {/* Fixed at the bottom: creating a category must not require scrolling past
-          a long tree (REQUIREMENTS-V2 section 2.1). */}
-      <View
-        className="absolute bottom-0 left-0 right-0 border-t border-line bg-canvas px-4 pt-3"
-        style={{ paddingBottom: insets.bottom + 12 }}
-      >
-        <Button
-          label={t.categories.newAction}
-          block
-          onPress={() => {
-            hapticSelection();
-            setDialog({ mode: "create", parent: null });
-          }}
-        />
-      </View>
+      {/* Same floating button as the feed (v3 requirement: "新增分类的按钮改为和
+          首页一样"). It floats over the tree, so nothing is reserved for it at the
+          bottom of the scroll view. */}
+      <Fab
+        onPress={() => {
+          hapticSelection();
+          setDialog({ mode: "create", parent: null });
+        }}
+        bottom={insets.bottom + 16}
+      />
 
       <ActionSheet
         visible={actionFor !== null}
@@ -511,6 +407,35 @@ export default function CategoriesScreen() {
         }
       />
 
+      <IconPickerSheet
+        visible={iconFor !== null}
+        title={iconFor?.name ?? ""}
+        selected={iconFor?.icon ?? null}
+        onClose={() => setIconFor(null)}
+        onSelect={(glyph) => {
+          const target = iconFor;
+          setIconFor(null);
+          if (target === null) {
+            return;
+          }
+          void (async () => {
+            try {
+              await setFolderIcon(target.id, glyph);
+              hapticSuccess();
+              await load();
+            } catch {
+              hapticError();
+              show({
+                kind: "failed",
+                text: t.categories.iconSaveFailed,
+                actionLabel: t.common.retry,
+                onAction: () => setIconFor(target),
+              });
+            }
+          })();
+        }}
+      />
+
       <MoveDialog
         node={moving}
         tree={tree}
@@ -523,102 +448,6 @@ export default function CategoriesScreen() {
           }
         }}
       />
-    </View>
-  );
-}
-
-/**
- * 导出备份, collapsed by default.
- *
- * It lives here instead of 设置 because the 数据 group was removed from 设置 and
- * because this page already shows the two things a backup is made of. The
- * disclosure keeps a destructive-looking, slow action out of the tap path of
- * everyday category management.
- */
-function ExportSection({
-  open,
-  exporting,
-  progressText,
-  exportedPath,
-  failed,
-  onToggle,
-  onExport,
-  onCancel,
-}: {
-  readonly open: boolean;
-  readonly exporting: boolean;
-  readonly progressText: string;
-  readonly exportedPath: string | null;
-  readonly failed: boolean;
-  readonly onToggle: () => void;
-  readonly onExport: () => void;
-  readonly onCancel: () => void;
-}) {
-  const colors = useColors();
-  return (
-    <View className="mt-8">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={t.categories.exportSection}
-        onPress={onToggle}
-        className="min-h-12 flex-row items-center active:opacity-70"
-      >
-        <Text className="flex-1 text-meta font-medium text-ink-subtle">
-          {t.categories.exportSection}
-        </Text>
-        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={colors.inkSubtle} />
-      </Pressable>
-
-      {open ? (
-        <View className="mt-2 overflow-hidden rounded-xl border border-line bg-surface">
-          {exporting ? (
-            <View className="min-h-14 flex-row items-center px-4">
-              <Text
-                className="flex-1 text-label text-ink"
-                numberOfLines={1}
-                accessibilityLiveRegion="polite"
-              >
-                {progressText}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t.common.cancel}
-                hitSlop={hitSlop}
-                onPress={onCancel}
-                className="ml-2 active:opacity-70"
-              >
-                <Text className="text-label text-accent">{t.common.cancel}</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.settings.export.label}
-              onPress={onExport}
-              className="min-h-14 flex-row items-center px-4 active:bg-sunken"
-            >
-              <Text className="flex-1 text-label text-ink">{t.settings.export.label}</Text>
-              <Ionicons name="chevron-forward" size={20} color={colors.inkSubtle} />
-            </Pressable>
-          )}
-          {!exporting && exportedPath !== null ? (
-            <View className="border-t border-line px-4 py-2">
-              <Text className="text-meta text-ink-subtle">
-                {t.settings.export.exportedTo(exportedPath)}
-              </Text>
-            </View>
-          ) : null}
-          {!exporting && failed ? (
-            <View className="border-t border-line px-4 py-2">
-              <Text className="text-meta text-danger">{t.settings.export.failed}</Text>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      <Text className="mt-2 text-meta text-ink-subtle">{t.settings.localOnly}</Text>
-      <Text className="mt-1 text-meta text-ink-subtle">{t.settings.imagesExcluded}</Text>
     </View>
   );
 }
@@ -652,7 +481,12 @@ function SystemRow({
         {label}
       </Text>
       <Text className="ml-2 text-label text-ink-muted">{t.categories.count(count)}</Text>
-      <Ionicons name="chevron-forward" size={20} color={colors.inkSubtle} style={{ marginLeft: 4 }} />
+      <Ionicons
+        name="chevron-forward"
+        size={20}
+        color={colors.inkSubtle}
+        style={{ marginLeft: 4 }}
+      />
     </Pressable>
   );
 }
@@ -671,18 +505,25 @@ function FolderRow({
   onToggle,
   onOpen,
   onActions,
+  onPickIcon,
 }: {
   readonly node: FolderTreeNode;
   readonly expanded: boolean;
   readonly onToggle: () => void;
   readonly onOpen: () => void;
   readonly onActions: () => void;
+  readonly onPickIcon: () => void;
 }) {
   const colors = useColors();
   const hasChildren = node.children.length > 0;
 
   return (
-    <View className="flex-row items-center border-b border-line bg-surface">
+    <View className="flex-row items-center bg-surface">
+      {/*
+        Pure indentation, no connector lines (v3 requirement: "分类不要显示树状
+       线"). Depth also tints the row: a nested name is drawn in the secondary ink
+        so the eye reads the level even where the indent is only 20 pt.
+      */}
       <View style={{ width: node.depth * 20 }} />
       {hasChildren ? (
         <Pressable
@@ -696,14 +537,30 @@ function FolderRow({
           className="h-11 w-8 items-center justify-center active:opacity-70"
         >
           <Ionicons
-            name={expanded ? "chevron-down" : "chevron-forward"}
-            size={18}
+            name="chevron-forward"
+            size={16}
             color={colors.inkSubtle}
+            style={{ transform: [{ rotate: expanded ? "90deg" : "0deg" }] }}
           />
         </Pressable>
       ) : (
         <View className="h-11 w-8" />
       )}
+
+      {/*
+        The icon is its own target: tapping it opens the picker, tapping anywhere
+        else opens the category. That is the one place a row needs two gestures,
+        and the icon is small enough (24 pt + hitSlop) that a mistap is unlikely.
+      */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t.categories.changeIconA11y(node.name)}
+        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+        onPress={onPickIcon}
+        className="mr-1 h-11 w-9 items-center justify-center rounded-md active:bg-sunken"
+      >
+        <FolderIcon icon={node.icon} />
+      </Pressable>
 
       <Pressable
         accessibilityRole="button"
@@ -711,10 +568,13 @@ function FolderRow({
         onPress={onOpen}
         className="min-h-14 flex-1 flex-row items-center active:opacity-70"
       >
-        <Text className="flex-1 text-label text-ink" numberOfLines={1}>
+        <Text
+          className={"flex-1 text-label " + (node.depth === 0 ? "text-ink" : "text-ink-muted")}
+          numberOfLines={1}
+        >
           {node.name}
         </Text>
-        <Text className="ml-2 text-label text-ink-muted">
+        <Text className="ml-2 text-meta text-ink-subtle">
           {t.categories.count(node.totalItemCount)}
         </Text>
       </Pressable>
@@ -845,4 +705,3 @@ function MoveDialog({
     </Modal>
   );
 }
-

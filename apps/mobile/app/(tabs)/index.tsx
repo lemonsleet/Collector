@@ -177,9 +177,7 @@ export default function FeedScreen() {
   const [searchError, setSearchError] = useState<string | null>(null);
   /** Invalid marks for the current hit set; search reads its own rows, so it
    *  cannot reuse the Feed page's invalidIds (the hits may not be loaded). */
-  const [searchInvalidIds, setSearchInvalidIds] = useState<ReadonlySet<string>>(
-    new Set<string>(),
-  );
+  const [searchInvalidIds, setSearchInvalidIds] = useState<ReadonlySet<string>>(new Set<string>());
   const [retryToken, setRetryToken] = useState(0);
   const [changeToken, setChangeToken] = useState(0);
 
@@ -587,8 +585,7 @@ export default function FeedScreen() {
     typedRoute?.mode === "like"
       ? t.feed.shortQueryHint
       : t.feed.noResultsFor(shortQuery(typedRoute?.text ?? query));
-  const guidanceDescription =
-    pendingCount > 0 ? t.feed.pendingSearchHint(pendingCount) : undefined;
+  const guidanceDescription = pendingCount > 0 ? t.feed.pendingSearchHint(pendingCount) : undefined;
   const guidanceActions: EmptyAction[] = [];
   if (typedRoute !== null && Array.from(typedRoute.text).length > 1) {
     guidanceActions.push({
@@ -826,7 +823,9 @@ export default function FeedScreen() {
           variant="search"
           title={t.feed.emptyTitle}
           description={t.feed.emptyDescription}
-          actions={[{ label: t.fab.label, onPress: () => router.push("/save"), variant: "primary" }]}
+          actions={[
+            { label: t.fab.label, onPress: () => router.push("/save"), variant: "primary" },
+          ]}
         />
       ) : (
         <FlatList
@@ -901,10 +900,7 @@ export default function FeedScreen() {
 
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
-      <View
-        className="flex-row items-center px-4"
-        style={{ height: layout.headerHeight }}
-      >
+      <View className="flex-row items-center px-4" style={{ height: layout.headerHeight }}>
         {selecting ? (
           <>
             <Text
@@ -985,9 +981,7 @@ export default function FeedScreen() {
         <OfflineBanner
           variant="offline"
           text={
-            counts.pending > 0
-              ? t.feed.offlinePending(counts.pending)
-              : t.feed.offlineBrowsable
+            counts.pending > 0 ? t.feed.offlinePending(counts.pending) : t.feed.offlineBrowsable
           }
         />
       ) : null}
@@ -1004,11 +998,7 @@ export default function FeedScreen() {
 
       <View style={{ flex: 1 }}>
         {!selecting && !searchActive && showPlatformChips ? (
-          <PlatformFilterChips
-            defs={platformDefs}
-            selected={platform}
-            onSelect={choosePlatform}
-          />
+          <PlatformFilterChips defs={platformDefs} selected={platform} onSelect={choosePlatform} />
         ) : null}
 
         {!selecting && showFolderChips ? (

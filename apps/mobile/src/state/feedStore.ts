@@ -45,6 +45,12 @@ interface FeedState {
   /** User folder the list is narrowed to; combines with platform via AND. */
   readonly folderId: string | null;
   /**
+   * Archive axis (REQUIREMENTS-V2 §6.1). false = the collection (the Home tab),
+   * true = the Archived view, which is now a state of the same screen instead of
+   * a separate route: 归档 is reached from Categories and rendered by the feed.
+   */
+  readonly archived: boolean;
+  /**
    * Cursor for the next page ("savedAt:id" of the last loaded row), or null when
    * the collection ends inside the current window. Null is what the footer reads
    * to say "没有更多了"; it is never inferred from a row count.
@@ -69,6 +75,7 @@ interface FeedState {
   loadMore: (options?: { force?: boolean }) => Promise<void>;
   setPlatform: (platform: Platform | null) => Promise<void>;
   setFolder: (folderId: string | null) => Promise<void>;
+  setArchived: (archived: boolean) => Promise<void>;
   clearFilters: () => Promise<void>;
 }
 
@@ -89,6 +96,7 @@ export const useFeedStore = create<FeedState>((set, get) => ({
   hasLoaded: false,
   platform: null,
   folderId: null,
+  archived: false,
   nextCursor: null,
   loadMoreStatus: "idle",
   invalidIds: EMPTY_INVALID,
@@ -101,8 +109,8 @@ export const useFeedStore = create<FeedState>((set, get) => ({
       set({ status: "loading", error: null });
     }
     try {
-      const { platform, folderId, items } = get();
-      const filter = { platform, folderId };
+      const { platform, folderId, archived, items } = get();
+      const filter = { platform, folderId, archived };
       // A re-read keeps the window the user already scrolled through: coming
       // back from a detail page, or a write arriving from another route, must
       // not yank the list back to 50 rows. Only a filter change resets paging.
@@ -162,11 +170,11 @@ export const useFeedStore = create<FeedState>((set, get) => ({
     const generation = loadGeneration;
     set({ loadMoreStatus: "loading" });
     try {
-      const { platform, folderId, items } = get();
+      const { platform, folderId, archived, items } = get();
       const page = await listFeedPage({
         limit: FEED_PAGE_SIZE,
         cursor: nextCursor,
-        filter: { platform, folderId },
+        filter: { platform, folderId, archived },
       });
       const invalidIds = await listInvalidItemIds(page.items.map((item) => item.id));
       if (generation !== loadGeneration) {
@@ -218,13 +226,22 @@ export const useFeedStore = create<FeedState>((set, get) => ({
     await get().load({ silent: true, reset: true });
   },
 
+  async setArchived(archived) {
+    if (get().archived === archived) {
+      return;
+    }
+    set({ archived, nextCursor: null, loadMoreStatus: "loading" });
+    await get().load({ silent: true, reset: true });
+  },
+
   async clearFilters() {
-    if (get().platform === null && get().folderId === null) {
+    if (get().platform === null && get().folderId === null && !get().archived) {
       return;
     }
     set({
       platform: null,
       folderId: null,
+      archived: false,
       nextCursor: null,
       loadMoreStatus: "loading",
     });
