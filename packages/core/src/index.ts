@@ -5,12 +5,9 @@
  * expo-* / react-native / react imports in here (ARCHITECTURE §10).
  */
 export * from "./ai";
-export * from "./auth";
 export * from "./canonical";
 export * from "./entities";
 export * from "./export";
 export * from "./parsers";
 export * from "./platforms";
-export * from "./qr";
 export * from "./search";
-export * from "./sync";

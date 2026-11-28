@@ -11,7 +11,6 @@ import { getFeedCounts } from "../src/data/itemRepo";
 import { t } from "../src/i18n/copy";
 import { writeSendToProvider } from "../src/platform/secureStore";
 import { useAiConfigStore } from "../src/state/aiStore";
-import { useBilibiliStore } from "../src/state/bilibiliStore";
 import { useFolderStore } from "../src/state/folderStore";
 import { useHapticsStore } from "../src/state/hapticsStore";
 import { useThemeStore, type ThemeMode } from "../src/state/themeStore";
@@ -45,10 +44,6 @@ export default function SettingsScreen() {
   const sendToProvider = useAiConfigStore((state) => state.sendToProvider);
   const failure = useAiConfigStore((state) => state.failure);
   const refresh = useAiConfigStore((state) => state.refresh);
-
-  const bilibiliStatus = useBilibiliStore((state) => state.status);
-  const bilibiliName = useBilibiliStore((state) => state.name);
-  const refreshBilibili = useBilibiliStore((state) => state.refresh);
 
   const hapticsEnabled = useHapticsStore((state) => state.enabled);
   const setHapticsEnabled = useHapticsStore((state) => state.setEnabled);
@@ -89,10 +84,9 @@ export default function SettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       void refresh();
-      void refreshBilibili();
       void loadItemCount();
       void refreshFolders();
-    }, [refresh, refreshBilibili, loadItemCount, refreshFolders]),
+    }, [refresh, loadItemCount, refreshFolders]),
   );
 
   useEffect(
@@ -103,17 +97,6 @@ export default function SettingsScreen() {
     },
     [],
   );
-
-  const bilibiliValue =
-    bilibiliStatus === "unknown"
-      ? t.bilibili.row.valueUnknown
-      : bilibiliStatus === "connected"
-        ? bilibiliName !== null
-          ? t.bilibili.account.connectedAs(bilibiliName)
-          : t.bilibili.row.valueConnected
-        : bilibiliStatus === "expired"
-          ? t.bilibili.row.valueExpired
-          : t.bilibili.row.valueDisconnected;
 
   const aiValue =
     failure !== null
@@ -294,18 +277,7 @@ export default function SettingsScreen() {
           paddingBottom: 32 + insets.bottom,
         }}
       >
-        <SectionHeader title={t.settings.accountSection} className="mt-2" />
-        <View className="overflow-hidden rounded-xl border border-line">
-          <SettingsRow
-            variant="nav"
-            label={t.bilibili.row.label}
-            value={bilibiliValue}
-            description={t.bilibili.row.description}
-            onPress={() => router.push("/settings/bilibili")}
-          />
-        </View>
-
-        <SectionHeader title={t.settings.aiSection} className="mt-6" />
+        <SectionHeader title={t.settings.aiSection} className="mt-2" />
         <View className="overflow-hidden rounded-xl border border-line">
           <SettingsRow
             variant="nav"

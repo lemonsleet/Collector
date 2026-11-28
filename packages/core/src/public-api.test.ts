@@ -30,23 +30,36 @@ describe("public API surface (stage 6 A slice)", () => {
     expect(core.MAX_SHARE_TITLE_CHARS).toBe(120);
   });
 
-  it("exports the Bilibili import and QR surface", () => {
-    expect(typeof core.generateBilibiliQrLogin).toBe("function");
-    expect(typeof core.pollBilibiliQrLogin).toBe("function");
-    expect(typeof core.verifyBilibiliLogin).toBe("function");
-    expect(typeof core.listFavoriteFolders).toBe("function");
-    expect(typeof core.fetchFavoritePage).toBe("function");
-    expect(typeof core.importFavoriteFolder).toBe("function");
-    expect(typeof core.mapFavoriteMedia).toBe("function");
-    expect(typeof core.fetchFolderAnonymously).toBe("function");
-    expect(typeof core.fetchAnonymousFavoritePage).toBe("function");
-    expect(typeof core.resolveBilibiliFolderLink).toBe("function");
-    expect(typeof core.parseBilibiliFolderLink).toBe("function");
-    expect(typeof core.BilibiliFolderPrivateError).toBe("function");
-    expect(typeof core.BilibiliFolderLinkError).toBe("function");
-    expect(typeof core.encodeQr).toBe("function");
-    expect(core.BILIBILI_QR_POLL_INTERVAL_MS).toBe(2000);
-    expect(core.FAV_PAGE_SIZE).toBe(20);
+  /**
+   * The favorite-folder import surface (QR login, account sync, folder links,
+   * QR encoding) was removed with the v2 requirement change: REQUIREMENTS-V2
+   * §6.1 deletes auth / sync / qr / bilibili. This asserts the removal instead
+   * of the exports, so re-adding one of them without a product decision fails
+   * here rather than shipping silently.
+   */
+  it("no longer exports the removed import surface", () => {
+    const surface = core as unknown as Record<string, unknown>;
+    for (const name of [
+      "generateBilibiliQrLogin",
+      "pollBilibiliQrLogin",
+      "verifyBilibiliLogin",
+      "listFavoriteFolders",
+      "fetchFavoritePage",
+      "importFavoriteFolder",
+      "mapFavoriteMedia",
+      "fetchFolderAnonymously",
+      "fetchAnonymousFavoritePage",
+      "resolveBilibiliFolderLink",
+      "parseBilibiliFolderLink",
+      "BilibiliFolderPrivateError",
+      "BilibiliFolderLinkError",
+      "BilibiliError",
+      "encodeQr",
+      "BILIBILI_QR_POLL_INTERVAL_MS",
+      "FAV_PAGE_SIZE",
+    ]) {
+      expect(surface[name], name + " must stay removed").toBeUndefined();
+    }
   });
 
   it("works end to end through the barrel: share text -> canonical", async () => {

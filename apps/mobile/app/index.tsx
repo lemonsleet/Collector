@@ -23,6 +23,7 @@ import { subscribeItemsChanged } from "../src/data/changeBus";
 import { addItemsToFolders, createFolder } from "../src/data/folderRepo";
 import { listInvalidItemIds, search, type SearchResult } from "../src/data/itemRepo";
 import { t } from "../src/i18n/copy";
+import { readFeedLayout, writeFeedLayout, type FeedLayout } from "../src/platform/uiPrefs";
 import { useAiConfigStore } from "../src/state/aiStore";
 import { useFeedStore, type LoadMoreStatus } from "../src/state/feedStore";
 import { useFolderStore } from "../src/state/folderStore";
@@ -38,6 +39,7 @@ import {
   FolderPicker,
   IconButton,
   ItemCard,
+  ItemGridCard,
   OfflineBanner,
   PlatformFilterChips,
   SearchBar,
@@ -99,6 +101,34 @@ export default function FeedScreen() {
   const foldersLoaded = useFolderStore((state) => state.hasLoaded);
   const refreshFolders = useFolderStore((state) => state.refresh);
   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+
+  // Presentation only (REQUIREMENTS-V2 §6 决定 6): the same store slice feeds both
+  // layouts, so switching never re-reads the feed and never loses the page the
+  // user already scrolled to.
+  const [layout, setLayout] = useState<FeedLayout>("list");
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const stored = await readFeedLayout();
+      if (active) {
+        setLayout(stored);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const toggleLayout = useCallback((): void => {
+    hapticSelection();
+    const next: FeedLayout = layout === "list" ? "grid" : "list";
+    // Optimistic: the repaint is the feedback, the write only has to survive a
+    // restart. A rejected write keeps the old choice so the icon never lies.
+    setLayout(next);
+    void writeFeedLayout(next).catch(() => {
+      setLayout(layout);
+    });
+  }, [layout]);
 
   // Batch selection (PRD P11, minimal slice): the acceptance flow adds many
   // items to a category at once; long-press starts it, the header "选择" button
@@ -519,8 +549,59 @@ export default function FeedScreen() {
       <SkeletonCard variant="card" />
       <SkeletonCard variant="card" />
     </View>
+  ) : layout === "grid" ? (
+    // Two-column cover grid (REQUIREMENTS-V2 §6 决定 6). Same FlatList props and
+    // the same paging callbacks as the list, so the two layouts cannot drift in
+    // behaviour; only the cell changes.
+    <FlatList
+      key="grid"
+      data={items}
+      numColumns={2}
+      style={{ flex: 1 }}
+      keyExtractor={(item) => item.id}
+      contentContainerStyle={{
+        paddingHorizontal: layout.pagePadding - 6,
+        paddingTop: 12,
+        paddingBottom: selecting ? insets.bottom + 96 : layout.listBottomPadding,
+      }}
+      columnWrapperStyle={{ paddingHorizontal: 0 }}
+      ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+      keyboardShouldPersistTaps="handled"
+      onEndReached={() => void loadMore()}
+      onEndReachedThreshold={0.5}
+      ListFooterComponent={
+        <FeedFooter
+          status={loadMoreStatus}
+          atEnd={feedAtEnd}
+          hasItems={items.length > 0}
+          onRetry={() => void loadMore({ force: true })}
+        />
+      }
+      renderItem={({ item }) => (
+        <View style={{ flex: 1, paddingHorizontal: 6 }}>
+          <ItemGridCard
+            state={cardState(item)}
+            title={displayTitle(item)}
+            domain={displayDomain(item)}
+            coverUrl={coverSource(item)}
+            summary={item.summary}
+            platform={item.platform}
+            savedAt={item.savedAt}
+            invalid={invalidIds.has(item.id)}
+            selected={selecting ? selectedIds.includes(item.id) : undefined}
+            onPress={() =>
+              selecting
+                ? toggleSelected(item.id)
+                : router.push({ pathname: "/item/[id]", params: { id: item.id } })
+            }
+            onLongPress={selecting ? undefined : () => beginSelection(item.id)}
+          />
+        </View>
+      )}
+    />
   ) : (
     <FlatList
+      key="list"
       data={items}
       style={{ flex: 1 }}
       keyExtractor={(item) => item.id}

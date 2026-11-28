@@ -3,60 +3,50 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Image, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../../src/data/changeBus";
+import { listFoldersForItem, type FolderSummary } from "../../src/data/folderRepo";
 import {
-  addItemsToFolders,
-  listFoldersForItem,
-  removeItemFromFolder,
-  type FolderSummary,
-} from "../../src/data/folderRepo";
-import {
+  archiveItem,
   getById,
   getEnrichError,
   isItemInvalid,
-  restore,
-  softDelete,
-  updateNotes,
+  unarchiveItem,
 } from "../../src/data/itemRepo";
-import { retryEnrich } from "../../src/data/ingest";
+import { listTagsForItem, type TagSummary } from "../../src/data/tagRepo";
 import { t } from "../../src/i18n/copy";
 import { useAiConfigStore } from "../../src/state/aiStore";
 import { useFeedStore } from "../../src/state/feedStore";
 import { useIsOffline } from "../../src/state/network";
 import {
-  Button,
   ConfidenceBadge,
   ErrorState,
-  FolderPicker,
   IconButton,
   InvalidBadge,
   OfflineBanner,
   PlatformChip,
   PulsingDots,
   SectionHeader,
-  SettingsRow,
   SkeletonCard,
-  TextField,
   type IoniconName,
 } from "../../src/ui/components";
 import { formatDuration, relativeTime } from "../../src/ui/format";
-import { error, success, tap, warning } from "../../src/ui/haptics";
-import {
-  cardState,
-  coverSource,
-  displayTitle,
-  isLocalOnlyPlatform,
-} from "../../src/ui/itemView";
+import { error as hapticError, success as hapticSuccess } from "../../src/ui/haptics";
+import { cardState, coverSource, displayTitle, isLocalOnlyPlatform } from "../../src/ui/itemView";
 import { layout } from "../../src/ui/tokens";
 import { useToast } from "../../src/ui/toast";
 import { useColors } from "../../src/ui/useColors";
-
-type SaveStatus = "idle" | "saving" | "saved" | "error";
-
+/**
+ * P4 item detail, reading mode (REQUIREMENTS-V2 section 2.3).
+ *
+ * This screen is read-only: notes, the category picker and the delete action all
+ * moved to the edit route (app/item/[id]/edit.tsx), which is where every write
+ * now happens. What is left is the content plus one fixed bottom bar, so the
+ * most frequent actions never require scrolling to the end of a long summary.
+ */
 export default function ItemDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = Array.isArray(params.id) ? (params.id[0] ?? "") : (params.id ?? "");
@@ -77,16 +67,12 @@ export default function ItemDetailScreen() {
   const [enrichError, setEnrichError] = useState<string | null>(null);
   /** item_source_meta says the source is gone; the page still opens. */
   const [invalid, setInvalid] = useState(false);
-  const [notes, setNotes] = useState(seed?.notes ?? "");
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
-  const [retrying, setRetrying] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [summaryExpanded, setSummaryExpanded] = useState(false);
   const [itemFolders, setItemFolders] = useState<FolderSummary[]>([]);
-  const [folderPickerOpen, setFolderPickerOpen] = useState(false);
+  const [itemTags, setItemTags] = useState<TagSummary[]>([]);
+  const [busy, setBusy] = useState(false);
 
-  const notesRef = useRef(notes);
-  notesRef.current = notes;
   const goBack = useCallback((): void => {
     if (router.canGoBack()) {
       router.back();
@@ -94,12 +80,6 @@ export default function ItemDetailScreen() {
       router.replace("/");
     }
   }, [router]);
-  const notesDirty = useRef(false);
-  /** One error buzz per failed notes autosave, not one per keystroke burst. */
-  const notesErrorNotified = useRef(false);
-  const deletingRef = useRef(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -114,9 +94,6 @@ export default function ItemDetailScreen() {
         setItem(next);
         setLoadError(null);
         if (next !== null) {
-          if (!notesDirty.current) {
-            setNotes(next.notes ?? "");
-          }
           setEnrichError(await getEnrichError(id));
           setInvalid(await isItemInvalid(id));
         }
@@ -136,17 +113,11 @@ export default function ItemDetailScreen() {
     const unsubscribe = subscribeItemsChanged(() => {
       void (async () => {
         try {
-          if (deletingRef.current) {
-            return;
-          }
           const next = await getById(id);
           if (!active) {
             return;
           }
           setItem(next);
-          if (next !== null && !notesDirty.current) {
-            setNotes(next.notes ?? "");
-          }
           if (next !== null) {
             setEnrichError(await getEnrichError(id));
             setInvalid(await isItemInvalid(id));
@@ -163,162 +134,24 @@ export default function ItemDetailScreen() {
     };
   }, [id]);
 
-  // Membership lives on folder_items, not on the item, so it is read separately
-  // and refreshed on focus (a rename/delete on the manage page changes the names
-  // shown here without touching this item).
-  const loadItemFolders = useCallback(async (): Promise<void> => {
+  // Membership lives on folder_items / item_tags, not on the item row, so it is
+  // read separately and refreshed on focus: an edit on the edit route must be
+  // visible the moment the user comes back here.
+  const loadRelations = useCallback(async (): Promise<void> => {
     try {
-      const next = await listFoldersForItem(id);
-      setItemFolders(next);
+      const [folders, tags] = await Promise.all([listFoldersForItem(id), listTagsForItem(id)]);
+      setItemFolders(folders);
+      setItemTags(tags);
     } catch {
-      // Keep the last known membership; the picker still opens with an empty
-      // selection and the next successful read repairs it.
+      // Keep the last known relations; the next successful read repairs them.
     }
   }, [id]);
 
   useFocusEffect(
     useCallback(() => {
-      void loadItemFolders();
-    }, [loadItemFolders]),
+      void loadRelations();
+    }, [loadRelations]),
   );
-
-  const onSaveFolders = useCallback(
-    async (folderIds: string[]): Promise<boolean> => {
-      if (item === null) {
-        return false;
-      }
-      const before = new Set(itemFolders.map((folder) => folder.id));
-      const after = new Set(folderIds);
-      const toAdd = folderIds.filter((folderId) => !before.has(folderId));
-      const toRemove = itemFolders
-        .filter((folder) => !after.has(folder.id))
-        .map((folder) => folder.id);
-      try {
-        if (toAdd.length > 0) {
-          await addItemsToFolders(toAdd, [item.id]);
-        }
-        for (const folderId of toRemove) {
-          await removeItemFromFolder(folderId, item.id);
-        }
-        success();
-        await loadItemFolders();
-        show({
-          kind: folderIds.length === 0 ? "already" : "saved",
-          text: folderIds.length === 0 ? t.folders.removed : t.folders.added(folderIds.length),
-        });
-        return true;
-      } catch {
-        error();
-        show({
-          kind: "failed",
-          text: t.folders.addFailed,
-          actionLabel: t.common.retry,
-          onAction: () => void onSaveFolders(folderIds),
-        });
-        return false;
-      }
-    },
-    [item, itemFolders, loadItemFolders, show],
-  );
-
-  const persistNotes = useCallback(
-    async (value: string): Promise<void> => {
-      if (id.length === 0) {
-        return;
-      }
-      setSaveStatus("saving");
-      try {
-        await updateNotes(id, value);
-        // A newer keystroke may have arrived while this write was in flight; only
-        // the write that matches the current text may clear the dirty flag.
-        if (value === notesRef.current) {
-          notesDirty.current = false;
-          notesErrorNotified.current = false;
-          setSaveStatus("saved");
-          if (savedTimerRef.current !== null) {
-            clearTimeout(savedTimerRef.current);
-          }
-          savedTimerRef.current = setTimeout(() => setSaveStatus("idle"), 1500);
-        }
-      } catch {
-        if (!notesErrorNotified.current) {
-          notesErrorNotified.current = true;
-          error();
-        }
-        setSaveStatus("error");
-      }
-    },
-    [id],
-  );
-
-  const onChangeNotes = (value: string): void => {
-    setNotes(value);
-    notesDirty.current = true;
-    setSaveStatus("idle");
-    if (debounceRef.current !== null) {
-      clearTimeout(debounceRef.current);
-    }
-    debounceRef.current = setTimeout(() => {
-      debounceRef.current = null;
-      void persistNotes(value);
-    }, 400);
-  };
-
-  const onBlurNotes = (): void => {
-    if (debounceRef.current !== null) {
-      clearTimeout(debounceRef.current);
-      debounceRef.current = null;
-    }
-    if (notesDirty.current) {
-      void persistNotes(notesRef.current);
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current !== null) {
-        clearTimeout(debounceRef.current);
-      }
-      if (savedTimerRef.current !== null) {
-        clearTimeout(savedTimerRef.current);
-      }
-      if (notesDirty.current && id.length > 0) {
-        void updateNotes(id, notesRef.current);
-      }
-    };
-  }, [id]);
-
-  const onDelete = useCallback(async (): Promise<void> => {
-    if (item === null) {
-      return;
-    }
-    try {
-      deletingRef.current = true;
-      await softDelete(item.id);
-      warning();
-      show({
-        kind: "deleted",
-        text: t.item.deleted,
-        actionLabel: t.item.undo,
-        onAction: () => {
-          tap();
-          void restore(item.id);
-        },
-      });
-      goBack();
-    } catch {
-      deletingRef.current = false;
-      error();
-      show({
-        kind: "failed",
-        text: t.item.deleteFailed,
-        actionLabel: t.common.retry,
-        onAction: () => {
-          void onDelete();
-        },
-      });
-    }
-  }, [goBack, item, show]);
 
   const onCopyLink = useCallback(async (): Promise<void> => {
     if (item === null) {
@@ -353,28 +186,46 @@ export default function ItemDetailScreen() {
     void onOpenOriginal();
   }, [invalid, onOpenOriginal, show]);
 
-  const onRetry = useCallback(async (): Promise<void> => {
-    if (item === null) {
+  /**
+   * Archive toggle from the reading bar.
+   *
+   * Archiving is reversible and loses nothing, so it is one tap plus a toast with
+   * an undo action; the item leaves the feed immediately and the toast is the
+   * only confirmation needed.
+   */
+  const onToggleArchive = useCallback(async (): Promise<void> => {
+    if (item === null || busy) {
       return;
     }
-    setRetrying(true);
+    const wasArchived = item.archivedAt !== null;
+    setBusy(true);
     try {
-      await retryEnrich(item.id);
-      const next = await getById(item.id);
-      setItem(next);
-      setEnrichError(await getEnrichError(item.id));
+      if (wasArchived) {
+        await unarchiveItem(item.id);
+      } else {
+        await archiveItem(item.id);
+      }
+      hapticSuccess();
+      show({
+        kind: wasArchived ? "saved" : "already",
+        text: wasArchived ? t.item.unarchived : t.item.archived,
+        actionLabel: t.item.undo,
+        onAction: () => {
+          void (wasArchived ? archiveItem(item.id) : unarchiveItem(item.id));
+        },
+      });
     } catch {
-      error();
+      hapticError();
       show({
         kind: "failed",
-        text: t.item.enrichFailed,
+        text: t.item.archiveFailed,
         actionLabel: t.common.retry,
-        onAction: () => void onRetry(),
+        onAction: () => void onToggleArchive(),
       });
     } finally {
-      setRetrying(false);
+      setBusy(false);
     }
-  }, [item, show]);
+  }, [busy, item, show]);
 
   const header = (
     <View className="bg-canvas" style={{ paddingTop: insets.top }}>
@@ -387,11 +238,7 @@ export default function ItemDetailScreen() {
   const banner = offline ? (
     <OfflineBanner
       variant="offline"
-      text={
-        pendingCount > 0
-          ? t.item.offlinePending(pendingCount)
-          : t.item.offlineDetailBanner
-      }
+      text={pendingCount > 0 ? t.item.offlinePending(pendingCount) : t.item.offlineDetailBanner}
     />
   ) : null;
 
@@ -438,6 +285,7 @@ export default function ItemDetailScreen() {
   const youtubeGone =
     item.platform === "youtube" && enrichError !== null && enrichError.startsWith("not_found");
   const canCopyLink = item.platform !== "note" && item.platform !== "image";
+  const archived = item.archivedAt !== null;
 
   return (
     <View className="flex-1 bg-canvas">
@@ -447,10 +295,9 @@ export default function ItemDetailScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={{
           paddingHorizontal: layout.pagePadding,
-          paddingBottom: 32 + insets.bottom,
+          // Clear the fixed toolbar plus the safe area.
+          paddingBottom: 24 + insets.bottom + 76,
         }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
       >
         {cover !== null ? (
           <Pressable
@@ -501,92 +348,110 @@ export default function ItemDetailScreen() {
           </View>
         ) : null}
 
-        {isImage ? (
-          <NotesBlock
-            notes={notes}
-            onChangeNotes={onChangeNotes}
-            onBlurNotes={onBlurNotes}
-            saveStatus={saveStatus}
-            onRetrySave={() => void persistNotes(notesRef.current)}
+        <View className="mt-6">
+          <SectionHeader
+            title={
+              summary.length > 0
+                ? t.item.summarySection
+                : body.length > 0
+                  ? t.item.descriptionSection
+                  : t.item.stateUnorganized
+            }
           />
-        ) : (
-          <View className="mt-6">
-            <SectionHeader
-              title={
-                summary.length > 0
-                  ? t.item.summarySection
-                  : body.length > 0
-                    ? t.item.descriptionSection
-                    : t.item.stateUnorganized
+          {summary.length > 0 ? (
+            <Text
+              className="text-body text-ink"
+              numberOfLines={summaryExpanded ? undefined : 6}
+              selectable
+            >
+              {summary}
+            </Text>
+          ) : item.status === "pending_enrich" ? (
+            <View className="flex-row items-center">
+              <Text className="text-body text-ink-muted">{t.item.summaryPending}</Text>
+              <PulsingDots />
+            </View>
+          ) : body.length > 0 ? (
+            <Text
+              className="text-body text-ink-muted"
+              numberOfLines={
+                item.platform === "note" ? undefined : summaryExpanded ? undefined : 6
               }
-            />
-            {summary.length > 0 ? (
-              <Text
-                className="text-body text-ink"
-                numberOfLines={summaryExpanded ? undefined : 6}
-                selectable
-              >
-                {summary}
+              selectable
+            >
+              {body}
+            </Text>
+          ) : aiConfigured === false ? (
+            <>
+              <Text className="text-body text-ink-muted">{t.item.summaryConfigureAi}</Text>
+              <Text className="mt-1 text-meta text-ink-subtle">{t.item.summaryNotReady}</Text>
+            </>
+          ) : (
+            <>
+              <Text className="text-body text-ink-muted">{t.item.summaryEmpty}</Text>
+              <Text className="mt-1 text-meta text-ink-subtle">
+                {item.status === "failed" ? t.item.summaryFailedHint : t.item.summaryNotReady}
               </Text>
-            ) : item.status === "pending_enrich" ? (
-              <View className="flex-row items-center">
-                <Text className="text-body text-ink-muted">{t.item.summaryPending}</Text>
-                <PulsingDots />
-              </View>
-            ) : body.length > 0 ? (
-              <Text
-                className="text-body text-ink-muted"
-                numberOfLines={
-                  item.platform === "note" ? undefined : summaryExpanded ? undefined : 6
-                }
-                selectable
-              >
-                {body}
+            </>
+          )}
+          {item.platform !== "note" &&
+          (summary.length > 100 || (summary.length === 0 && body.length > 100)) ? (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              onPress={() => setSummaryExpanded((value) => !value)}
+              className="mt-2 self-start active:opacity-70"
+            >
+              <Text className="text-label text-accent">
+                {summaryExpanded ? t.item.collapse : t.item.expand}
               </Text>
-            ) : aiConfigured === false ? (
-              <>
-                <Text className="text-body text-ink-muted">{t.item.summaryConfigureAi}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  onPress={() => router.push("/settings/ai")}
-                  className="mt-1 self-start active:opacity-70"
-                >
-                  <Text className="text-label text-accent">{t.item.configureAction}</Text>
-                </Pressable>
-              </>
-            ) : (
-              <>
-                <Text className="text-body text-ink-muted">{t.item.summaryEmpty}</Text>
-                <Text className="mt-1 text-meta text-ink-subtle">
-                  {item.status === "failed" ? t.item.summaryFailedHint : t.item.summaryNotReady}
-                </Text>
-              </>
-            )}
-            {item.platform !== "note" &&
-            (summary.length > 100 || (summary.length === 0 && body.length > 100)) ? (
-              <Pressable
-                accessibilityRole="button"
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                onPress={() => setSummaryExpanded((value) => !value)}
-                className="mt-2 self-start active:opacity-70"
-              >
-                <Text className="text-label text-accent">
-                  {summaryExpanded ? t.item.collapse : t.item.expand}
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
-        )}
+            </Pressable>
+          ) : null}
+        </View>
 
-        {!isImage ? (
-          <NotesBlock
-            notes={notes}
-            onChangeNotes={onChangeNotes}
-            onBlurNotes={onBlurNotes}
-            saveStatus={saveStatus}
-            onRetrySave={() => void persistNotes(notesRef.current)}
-          />
+        {item.notes !== null && item.notes.trim().length > 0 ? (
+          <View className="mt-6">
+            <SectionHeader title={t.item.notesSection} />
+            <Text className="text-body text-ink-muted" selectable>
+              {item.notes}
+            </Text>
+          </View>
+        ) : null}
+
+        {itemFolders.length > 0 ? (
+          <View className="mt-6">
+            <SectionHeader title={t.folders.title} />
+            <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+              {itemFolders.map((folder) => (
+                <View key={folder.id} className="rounded-full bg-sunken px-3 py-1">
+                  <Text className="text-caption text-ink-muted" numberOfLines={1}>
+                    {folder.name}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {itemTags.length > 0 ? (
+          <View className="mt-6">
+            <SectionHeader title={t.tags.title} />
+            <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+              {itemTags.map((tag) => (
+                <Pressable
+                  key={tag.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={tag.name}
+                  onPress={() => router.push({ pathname: "/tags/[id]", params: { id: tag.id } })}
+                  className="rounded-full bg-sunken px-3 py-1 active:opacity-70"
+                >
+                  <Text className="text-caption text-ink-muted" numberOfLines={1}>
+                    {tag.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
         ) : null}
 
         {openLabel !== null ? (
@@ -594,24 +459,8 @@ export default function ItemDetailScreen() {
             {youtubeGone ? (
               <Text className="mb-2 text-meta text-ink-muted">{t.item.youtubeGoneHint}</Text>
             ) : invalid ? (
-              <Text className="mb-2 text-meta text-ink-muted">
-                {t.common.invalidOpenHint}
-              </Text>
+              <Text className="mb-2 text-meta text-ink-muted">{t.common.invalidOpenHint}</Text>
             ) : null}
-            <Button
-              label={openLabel}
-              variant="secondary"
-              block
-              disabled={offline}
-              onPress={onOpenOriginalPressed}
-              leftIcon={
-                <Ionicons
-                  name="open-outline"
-                  size={20}
-                  color={offline ? colors.inkDisabled : colors.ink}
-                />
-              }
-            />
             {youtubeGone ? (
               <Text className="mt-2 text-meta text-ink-subtle" selectable>
                 {item.urlCanonical}
@@ -622,53 +471,41 @@ export default function ItemDetailScreen() {
             ) : null}
           </View>
         ) : null}
-
-        <View className="mt-6">
-          <SectionHeader title={t.folders.title} />
-          <View className="overflow-hidden rounded-xl border border-line bg-surface">
-            <SettingsRow
-              variant="action"
-              label={t.folders.addAction}
-              value={
-                itemFolders.length === 0
-                  ? t.folders.notInFolder
-                  : itemFolders.map((folder) => folder.name).join("、")
-              }
-              onPress={() => setFolderPickerOpen(true)}
-            />
-          </View>
-        </View>
-
-        <View className="mt-6 overflow-hidden rounded-xl border border-line bg-surface">
-          {item.status === "failed" ? (
-            <ActionRow
-              icon="refresh"
-              label={retrying ? t.item.retrying : t.item.retryEnrich}
-              disabled={retrying || offline}
-              bordered
-              onPress={() => void onRetry()}
-            />
-          ) : null}
-          {canCopyLink ? (
-            <ActionRow
-              icon="copy-outline"
-              label={t.item.copyLink}
-              bordered
-              onPress={() => void onCopyLink()}
-            />
-          ) : null}
-          <ActionRow
-            icon="trash-outline"
-            label={t.item.deleteAction}
-            danger
-            onPress={() => void onDelete()}
-          />
-        </View>
-        <Text className="mt-2 text-meta text-ink-subtle">{t.item.deleteUndoHint}</Text>
-        {item.status === "failed" && offline ? (
-          <Text className="mt-1 text-meta text-ink-subtle">{t.item.offlineRetryHint}</Text>
-        ) : null}
       </ScrollView>
+
+      {/* Fixed bottom toolbar (REQUIREMENTS-V2 section 2.2): open / copy / archive
+          / edit. Delete is deliberately absent -- it lives at the bottom of the
+          edit route, where a mis-tap cannot reach it from reading. */}
+      <View
+        className="absolute bottom-0 left-0 right-0 flex-row items-stretch border-t border-line bg-surface px-1 pt-2"
+        style={{ paddingBottom: insets.bottom + 8 }}
+      >
+        {openLabel !== null ? (
+          <ToolButton
+            icon="open-outline"
+            label={t.item.toolOpen}
+            disabled={offline}
+            onPress={onOpenOriginalPressed}
+          />
+        ) : null}
+        {canCopyLink ? (
+          <ToolButton
+            icon="copy-outline"
+            label={t.item.toolCopy}
+            onPress={() => void onCopyLink()}
+          />
+        ) : null}
+        <ToolButton
+          icon={archived ? "bookmark" : "bookmark-outline"}
+          label={archived ? t.item.toolUnarchive : t.item.toolArchive}
+          onPress={() => void onToggleArchive()}
+        />
+        <ToolButton
+          icon="create-outline"
+          label={t.item.toolEdit}
+          onPress={() => router.push({ pathname: "/item/[id]/edit", params: { id: item.id } })}
+        />
+      </View>
 
       <Modal
         visible={viewerOpen}
@@ -692,15 +529,6 @@ export default function ItemDetailScreen() {
           ) : null}
         </Pressable>
       </Modal>
-
-      <FolderPicker
-        visible={folderPickerOpen}
-        initialSelectedIds={itemFolders.map((folder) => folder.id)}
-        hint={t.folders.addHint}
-        confirmLabel={t.folders.addConfirm}
-        onClose={() => setFolderPickerOpen(false)}
-        onConfirm={onSaveFolders}
-      />
     </View>
   );
 }
@@ -710,9 +538,9 @@ function MetaDot() {
 }
 
 /**
- * CTA for the "open the original" row. Local records have no original page
- * (PRD §6.4 P4); known remote platforms keep their tuned wording and anything
- * added later gets the generic fallback instead of losing the row.
+ * CTA wording for the original page. Local records have no original (PRD section
+ * 6.4 P4); known remote platforms keep their tuned wording and anything added
+ * later gets the generic fallback instead of losing the action.
  */
 const ORIGINAL_LABELS: Readonly<Record<string, string>> = {
   bilibili: t.item.openOnBilibili,
@@ -727,80 +555,49 @@ function originalLabel(platform: Item["platform"]): string | null {
   return ORIGINAL_LABELS[platform] ?? t.item.openOriginal;
 }
 
-function NotesBlock({
-  notes,
-  onChangeNotes,
-  onBlurNotes,
-  saveStatus,
-  onRetrySave,
-}: {
-  readonly notes: string;
-  readonly onChangeNotes: (value: string) => void;
-  readonly onBlurNotes: () => void;
-  readonly saveStatus: SaveStatus;
-  readonly onRetrySave: () => void;
-}) {
-  return (
-    <View className="mt-6">
-      <SectionHeader title={t.item.notesSection} />
-      <TextField
-        variant="multiline"
-        value={notes}
-        onChangeText={onChangeNotes}
-        onBlur={onBlurNotes}
-        placeholder={t.item.notesPlaceholder}
-        accessibilityLabel={t.item.notesSection}
-        minHeight={96}
-      />
-      <View className="mt-1 h-5 justify-center">
-        {saveStatus === "saving" ? (
-          <Text className="text-meta text-ink-subtle">{t.common.saving}</Text>
-        ) : saveStatus === "saved" ? (
-          <Text className="text-meta text-ink-subtle">{t.item.notesSaved}</Text>
-        ) : saveStatus === "error" ? (
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            onPress={onRetrySave}
-            className="self-start active:opacity-70"
-          >
-            <Text className="text-meta text-danger">{t.item.notesUnsavedRetry}</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-function ActionRow({
+/**
+ * One toolbar slot: icon above a 12 pt caption.
+ *
+ * The bar has at most four slots plus the safe area, so each one is roughly a
+ * quarter of the screen width; the label is what keeps it readable in grayscale
+ * (SPEC section 2.3-1), and the 44 pt minimum touch target is the whole slot,
+ * not the icon.
+ */
+function ToolButton({
   icon,
   label,
   onPress,
-  danger = false,
-  bordered = false,
   disabled = false,
 }: {
   readonly icon: IoniconName;
   readonly label: string;
   readonly onPress: () => void;
-  readonly danger?: boolean;
-  readonly bordered?: boolean;
   readonly disabled?: boolean;
 }) {
   const colors = useColors();
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={
-        "min-h-11 flex-row items-center px-4 active:bg-sunken " +
-        (bordered ? "border-b border-line " : "")
-      }
+      style={{ minHeight: 48 }}
+      className="flex-1 items-center justify-center py-1 active:opacity-70"
     >
-      <Ionicons name={icon} size={20} color={danger ? colors.danger : colors.ink} />
-      <Text className={"ml-3 text-label " + (danger ? "text-danger" : "text-ink")}>{label}</Text>
+      <Ionicons
+        name={icon}
+        size={22}
+        color={disabled ? colors.inkDisabled : colors.ink}
+      />
+      <Text
+        className="mt-1 text-caption text-ink-subtle"
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.3}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
+

@@ -81,16 +81,22 @@ function mapTag(row: TagRow): TagSummary {
 }
 
 /**
- * Every confirmed tag, most used first (then by name), with its usage count.
+ * Every tag the user may act on, most used first (then by name), with its count.
  *
- * "Confirmed" is the review gate: an ai proposal with confirmed = 0 belongs to
- * the pending queue and is not part of the tag vocabulary yet.
+ * Two visibility rules, for different reasons:
+ *  - a user/system tag is always listed, even at count 0: the tag page is where
+ *    it gets renamed or deleted, and a tag that vanishes the moment its last
+ *    item loses it would be impossible to clean up;
+ *  - an `ai` tag is listed only once something confirmed it. Unconfirmed
+ *    proposals are a review queue (ARCHITECTURE §9.3-3), and listing them here
+ *    would let an unconfirmed guess pass for part of the user's vocabulary.
  */
 export async function listTags(): Promise<TagSummary[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<TagRow>(
     TAG_SELECT +
-      " WHERE EXISTS (SELECT 1 FROM item_tags it WHERE it.tag_id = t.id AND it.confirmed = 1) " +
+      " WHERE t.kind <> 'ai' " +
+      " OR EXISTS (SELECT 1 FROM item_tags it WHERE it.tag_id = t.id AND it.confirmed = 1) " +
       " ORDER BY item_count DESC, t.name COLLATE NOCASE ASC;",
   );
   return rows.map(mapTag);
@@ -201,9 +207,15 @@ export async function setItemTags(itemId: string, tagIds: readonly string[]): Pr
   await db.withTransactionAsync(async () => {
     await db.runAsync("DELETE FROM item_tags WHERE item_id = ? AND confirmed = 1;", itemId);
     for (const tagId of unique) {
+      // ON CONFLICT, not INSERT OR IGNORE: choosing a tag the model already
+      // proposed is the user adopting that proposal, so the existing
+      // confirmed = 0 row must be promoted. INSERT OR IGNORE would leave it
+      // unconfirmed, and the tag would silently not count.
       await db.runAsync(
-        "INSERT OR IGNORE INTO item_tags (item_id, tag_id, source, confidence, confirmed) " +
-          "SELECT ?, id, 'user', NULL, 1 FROM tags WHERE id = ?;",
+        "INSERT INTO item_tags (item_id, tag_id, source, confidence, confirmed) " +
+          "SELECT ?, id, 'user', NULL, 1 FROM tags WHERE id = ? " +
+          "ON CONFLICT(item_id, tag_id) DO UPDATE SET " +
+          "source = 'user', confirmed = 1, confidence = NULL;",
         itemId,
         tagId,
       );

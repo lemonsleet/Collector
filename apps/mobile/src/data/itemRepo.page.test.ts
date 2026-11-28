@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { SQLiteDatabase } from "expo-sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SCHEMA_V1_SQL } from "./schema";
+import { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL } from "./migrations";
 
 /**
  * Feed paging against a real SQLite engine (node:sqlite), same boundary trick as
@@ -42,7 +42,12 @@ class TestDatabase {
 
   constructor() {
     this.engine = new DatabaseSync(":memory:");
-    this.engine.exec(SCHEMA_V1_SQL);
+    // Every migration, in order: the repositories are written against the latest
+    // schema, and a test that stopped at v1 would pass while the real database
+    // (folders.parent_id, items.archived_at) rejects the same SQL.
+    for (const sql of [MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL]) {
+      this.engine.exec(sql);
+    }
   }
 
   private static binds(params: readonly unknown[]): Bind[] {

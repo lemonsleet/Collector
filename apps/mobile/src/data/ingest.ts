@@ -8,10 +8,8 @@ import {
   deriveTitleFromShareText,
   extractUrlFromShareText,
   resolvePlatform,
-  type ContentType,
   type Item,
   type ItemOrigin,
-  type Platform,
   type ParsedMeta,
   type ParserRegistry,
   type PlatformDef,
@@ -21,7 +19,6 @@ import { copyImageToPrivate } from "./files";
 import { appHttpClient, shortLinkHttpClient } from "./http";
 import { summarizeItem } from "./ai";
 import {
-  appendOrigin,
   finishEnrichJob,
   getById,
   insertNew,
@@ -364,78 +361,6 @@ export async function enrichItem(id: string): Promise<void> {
 
   const aiFailure = await summarizeStored(enriched);
   await finishEnrichJob(id, aiFailure === null ? "done" : "failed", aiFailure);
-}
-
-export interface IngestImportedInput {
-  readonly platform: Platform;
-  readonly sourceItemId: string;
-  readonly urlCanonical: string;
-  /** Original platform link (url_raw); defaults to the canonical URL. */
-  readonly urlRaw?: string;
-  readonly contentType: ContentType;
-  readonly title: string;
-  readonly authorName?: string | null;
-  readonly coverUrl?: string | null;
-  readonly bodyText?: string | null;
-  readonly durationSec?: number | null;
-  /** Written to item_source_meta (fav_time, folder id, invalid flag...). */
-  readonly sourceMeta?: Readonly<Record<string, string>>;
-}
-
-export interface IngestImportedResult {
-  readonly item: Item;
-  readonly duplicated: boolean;
-}
-
-/**
- * Import path for a platform sync (IMPORT-BILIBILI §3): the metadata is already
- * in hand, so the row is committed as status=ready with origin ['sync'] and only
- * the AI summary is queued. It never calls fetchMeta, i.e. no second view request.
- *
- * A duplicate (canonical URL or platform+source id) only gains the "sync" origin;
- * it is neither re-inserted nor re-summarized.
- */
-export async function ingestImported(input: IngestImportedInput): Promise<IngestImportedResult> {
-  const result = await insertNew({
-    platform: input.platform,
-    sourceItemId: input.sourceItemId,
-    urlCanonical: input.urlCanonical,
-    urlRaw: input.urlRaw ?? input.urlCanonical,
-    contentType: input.contentType,
-    title: input.title,
-    authorName: input.authorName ?? null,
-    coverUrl: input.coverUrl ?? null,
-    bodyText: input.bodyText ?? null,
-    durationSec: input.durationSec ?? null,
-    origin: ["sync"],
-    status: "ready",
-    needsEnrich: false,
-  });
-
-  if (result.duplicated) {
-    await appendOrigin(result.item.id, "sync");
-    // A row that already existed still gets its source metadata refreshed: the
-    // invalid mark is a property of the platform row, not of this insert, and a
-    // re-import is exactly how an older item learns that it is now 已失效.
-    if (input.sourceMeta !== undefined) {
-      try {
-        await saveSourceMeta(result.item.id, input.sourceMeta);
-      } catch {
-        // Same contract as the insert path: the side table is nice-to-have.
-      }
-    }
-    return { item: result.item, duplicated: true };
-  }
-
-  if (input.sourceMeta !== undefined) {
-    try {
-      await saveSourceMeta(result.item.id, input.sourceMeta);
-    } catch {
-      // The side table is nice-to-have; the item itself is already complete.
-    }
-  }
-  enqueueItemTask(result.item.id, summarizeOnly);
-  return { item: result.item, duplicated: false };
 }
 
 /**
