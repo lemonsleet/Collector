@@ -33,6 +33,7 @@ const ITEM: Item = {
   savedAt: 1732500000000,
   updatedAt: 1732500000000,
   deletedAt: null,
+  archivedAt: null,
   dedupeHash: "hash",
 };
 

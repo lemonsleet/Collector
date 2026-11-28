@@ -1,7 +1,15 @@
-/** User-defined collection folder (ARCHITECTURE §3.2 `folders`). */
+/**
+ * User-defined collection folder (ARCHITECTURE §3.2 `folders`).
+ *
+ * `parentId` is the self-reference added in schema v3 (REQUIREMENTS-V2 §6.1):
+ * NULL means a top-level category, otherwise the id of the containing one.
+ * Nesting is unlimited; folderRepo owns the two invariants SQLite cannot
+ * express here -- the parent must exist, and a move must not create a cycle.
+ */
 export interface Folder {
   readonly id: string;
   readonly name: string;
+  readonly parentId: string | null;
   readonly sortOrder: number;
   readonly createdAt: number;
 }

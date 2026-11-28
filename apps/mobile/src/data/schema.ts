@@ -172,6 +172,39 @@ CREATE TABLE IF NOT EXISTS platforms (
 );
 `;
 
+/**
+ * Schema v3: folder tree + archive state (REQUIREMENTS-V2 §6.1).
+ *
+ * Additive only (ARCHITECTURE §3.4): two nullable columns and two indexes. No
+ * column is rewritten, no row is copied, and every existing row keeps working
+ * with parent_id = NULL (a top-level category) and archived_at = NULL (not
+ * archived), which is exactly what the v2 data already meant.
+ *
+ * No foreign key on folders.parent_id, on purpose and for the same reason
+ * `items.platform` has none (§3.6 rule 1): SQLite cannot express "delete the
+ * subtree" as a plain FK cascade over a self-reference without also cascading
+ * into folder_items, and a dangling parent must never block a delete. The
+ * repository owns both invariants instead: a parent must exist, and a move must
+ * not create a cycle (folderRepo.moveFolder).
+ *
+ * `items.archived_at` is a timestamp, not a boolean, so "when was it archived"
+ * stays available without a second column. It is orthogonal to `deleted_at`:
+ * archived = out of the feed but still in the collection, deleted = soft-deleted.
+ * The two system categories ("收藏" / "归档") are views over these two columns
+ * and never rows in `folders` (§6.1).
+ *
+ * Re-running this block is safe: ALTER TABLE ... ADD COLUMN is guarded by the
+ * user_version cursor in db.migrate(), and CREATE INDEX IF NOT EXISTS is
+ * idempotent, so a failed attempt can simply be retried.
+ */
+export const SCHEMA_V3_SQL = `
+ALTER TABLE folders ADD COLUMN parent_id TEXT;
+ALTER TABLE items ADD COLUMN archived_at INTEGER;
+
+CREATE INDEX IF NOT EXISTS ix_folders_parent ON folders(parent_id);
+CREATE INDEX IF NOT EXISTS ix_items_archived ON items(archived_at);
+`;
+
 /** SQL literal for one nullable text value (single quotes escaped, never interpolated). */
 function sqlText(value: string | null): string {
   if (value === null) {

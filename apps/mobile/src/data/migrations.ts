@@ -1,6 +1,6 @@
 import { BUILTIN_PLATFORMS } from "@collector/core";
 
-import { FTS_V1_SQL, SCHEMA_V1_SQL, SCHEMA_V2_SQL, platformSeedSql } from "./schema";
+import { FTS_V1_SQL, SCHEMA_V1_SQL, SCHEMA_V2_SQL, SCHEMA_V3_SQL, platformSeedSql } from "./schema";
 
 /** One versioned migration. Append-only: never edit a released entry (§3.4). */
 export interface Migration {
@@ -35,12 +35,34 @@ export const MIGRATION_V1_SQL = SCHEMA_V1_SQL + "\n" + FTS_V1_SQL;
 export const MIGRATION_V2_SQL = SCHEMA_V2_SQL + "\n" + platformSeedSql(BUILTIN_PLATFORMS);
 
 /**
+ * v3 SQL as a pure string: `folders.parent_id` (unlimited nesting) plus
+ * `items.archived_at` (the 归档 system category) and their two indexes.
+ *
+ * Why an existing v2 install upgrades safely:
+ *  - additive only -- two nullable ADD COLUMNs, no table rewrite, no data copy,
+ *    no DELETE; every row keeps its identity and its meaning (NULL parent =
+ *    top level, NULL archived_at = not archived);
+ *  - no backfill -- there is nothing to backfill: v2 categories are already
+ *    top-level, and no v2 item was archived;
+ *  - no foreign key on parent_id, so a dangling parent can never block a delete
+ *    or cascade into folder_items; the repository enforces parent existence and
+ *    cycle-free moves instead (see folderRepo.moveFolder);
+ *  - idempotent indexes -- CREATE INDEX IF NOT EXISTS, so a retry after a failed
+ *    attempt is a no-op;
+ *  - applied by db.migrate() inside one transaction together with
+ *    PRAGMA user_version = 3, so a failure rolls the whole step back and leaves
+ *    the database at v2 with a readable schema_meta.last_error.
+ */
+export const MIGRATION_V3_SQL = SCHEMA_V3_SQL;
+
+/**
  * Migration table walked by db.migrate(): migrations[n] has version n + 1.
  * PRAGMA user_version is the cursor (ARCHITECTURE §3.4).
  */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "initial_schema", sql: MIGRATION_V1_SQL },
   { version: 2, name: "platform_registry", sql: MIGRATION_V2_SQL },
+  { version: 3, name: "folder_tree_and_archive", sql: MIGRATION_V3_SQL },
 ];
 
 /** Highest schema version this build knows about. */

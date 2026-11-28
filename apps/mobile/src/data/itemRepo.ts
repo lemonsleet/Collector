@@ -62,6 +62,7 @@ const ITEM_COLUMNS = [
   "saved_at",
   "updated_at",
   "deleted_at",
+  "archived_at",
   "dedupe_hash",
 ] as const;
 
@@ -139,6 +140,7 @@ interface ItemRow {
   saved_at: number;
   updated_at: number;
   deleted_at: number | null;
+  archived_at: number | null;
   dedupe_hash: string | null;
 }
 
@@ -236,6 +238,7 @@ function mapRow(row: ItemRow): Item {
     savedAt: row.saved_at,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
+    archivedAt: row.archived_at,
     dedupeHash: row.dedupe_hash,
   };
 }
@@ -353,8 +356,9 @@ export async function insertNew(input: NewItemInput): Promise<InsertNewResult> {
       "INSERT INTO items (" +
         "id, platform, source_item_id, url_canonical, url_raw, content_type, title, " +
         "author_name, cover_url, cover_path, published_at, duration_sec, body_text, " +
-        "summary, summary_source, notes, origin, status, saved_at, updated_at, dedupe_hash" +
-        ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);",
+        "summary, summary_source, notes, origin, status, saved_at, updated_at, archived_at, " +
+        "dedupe_hash" +
+        ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);",
       id,
       input.platform,
       input.sourceItemId ?? null,
@@ -375,6 +379,8 @@ export async function insertNew(input: NewItemInput): Promise<InsertNewResult> {
       status,
       now,
       now,
+      // A freshly collected item is never archived; archiving is an explicit act.
+      null,
       input.dedupeHash ?? null,
     );
 
@@ -417,6 +423,20 @@ export async function getById(id: string): Promise<Item | null> {
 export interface ItemFilter {
   readonly platform?: Platform | null;
   readonly folderId?: string | null;
+  /**
+   * Archive axis (REQUIREMENTS-V2 §6.1). Default false: the feed shows the
+   * collection, and an archived item leaves it. true reads the 归档 view.
+   */
+  readonly archived?: boolean;
+  /**
+   * Set when `folderId` names a category whose descendants must be included:
+   * the folder page shows everything below the category, not just its own links.
+   * The id list is resolved by folderRepo (see listDescendantFolderIds) so the
+   * recursive CTE stays in one place.
+   */
+  readonly folderIds?: readonly string[] | null;
+  /** Confirmed-tag axis: one tag id, read through item_tags (see tagRepo). */
+  readonly tagId?: string | null;
 }
 
 /** A bare platform string keeps the pre-folder call sites working. */
@@ -425,18 +445,32 @@ export type ItemFilterInput = ItemFilter | Platform | null | undefined;
 function normalizeFilter(input: ItemFilterInput): {
   platform: Platform | null;
   folderId: string | null;
+  folderIds: readonly string[] | null;
+  tagId: string | null;
+  archived: boolean;
 } {
   if (input === null || input === undefined) {
-    return { platform: null, folderId: null };
+    return { platform: null, folderId: null, folderIds: null, tagId: null, archived: false };
   }
   if (typeof input === "string") {
-    return { platform: input.length > 0 ? input : null, folderId: null };
+    return {
+      platform: input.length > 0 ? input : null,
+      folderId: null,
+      folderIds: null,
+      tagId: null,
+      archived: false,
+    };
   }
   const platform = input.platform ?? null;
   const folderId = input.folderId ?? null;
+  const ids = input.folderIds ?? null;
+  const tagId = input.tagId ?? null;
   return {
     platform: platform !== null && platform.length > 0 ? platform : null,
     folderId: folderId !== null && folderId.length > 0 ? folderId : null,
+    folderIds: ids !== null && ids.length > 0 ? ids : null,
+    tagId: tagId !== null && tagId.length > 0 ? tagId : null,
+    archived: input.archived ?? false,
   };
 }
 
@@ -452,19 +486,44 @@ function filterClauses(input: ItemFilterInput): {
   conditions: string[];
   params: Array<string | number>;
 } {
-  const { platform, folderId } = normalizeFilter(input);
+  const { platform, folderId, folderIds, tagId, archived } = normalizeFilter(input);
   const conditions: string[] = ["i.deleted_at IS NULL"];
   const params: Array<string | number> = [];
+
+  // Archive axis: the default read is the collection (archived_at IS NULL), so
+  // an archived item disappears from the feed by construction rather than by a
+  // UI filter that a new caller could forget.
+  conditions.push(archived ? "i.archived_at IS NOT NULL" : "i.archived_at IS NULL");
 
   if (platform !== null) {
     conditions.push("i.platform = ?");
     params.push(platform);
   }
-  if (folderId !== null) {
+  // folderIds (a whole subtree) wins over folderId; folderRepo always passes the
+  // resolved list, and an explicit empty list means "nothing selected".
+  if (folderIds !== null) {
+    const placeholders = folderIds.map(() => "?").join(", ");
+    conditions.push(
+      "EXISTS (SELECT 1 FROM folder_items fi WHERE fi.folder_id IN (" +
+        placeholders +
+        ") AND fi.item_id = i.id)",
+    );
+    params.push(...folderIds);
+  } else if (folderId !== null) {
     conditions.push(
       "EXISTS (SELECT 1 FROM folder_items fi WHERE fi.folder_id = ? AND fi.item_id = i.id)",
     );
     params.push(folderId);
+  }
+  // Confirmed tag links only (ARCHITECTURE §9.3-3: an unconfirmed AI proposal
+  // must never reach a filter). Same EXISTS shape as the folder axis, so one
+  // item carrying several tags still appears exactly once.
+  if (tagId !== null) {
+    conditions.push(
+      "EXISTS (SELECT 1 FROM item_tags it WHERE it.tag_id = ? AND it.item_id = i.id " +
+        "AND it.confirmed = 1)",
+    );
+    params.push(tagId);
   }
 
   return { conditions, params };
@@ -837,6 +896,71 @@ export async function restore(id: string): Promise<void> {
     await syncFts(db, id);
   });
   notifyItemsChanged();
+}
+
+/**
+ * Move an item into the 归档 system category (REQUIREMENTS-V2 §2.2).
+ *
+ * Archiving is NOT deleting: `deleted_at` stays NULL, the row keeps its folder
+ * links and tags, and the item is still readable from the archive view. Only the
+ * feed query stops returning it (filterClauses' archive axis).
+ *
+ * Idempotent: archiving an already-archived item keeps the original timestamp
+ * rather than moving the item to the top of the archive on every tap.
+ */
+export async function archiveItem(id: string): Promise<void> {
+  const db = await getDatabase();
+  const now = Date.now();
+  const result = await db.runAsync(
+    "UPDATE items SET archived_at = ?, updated_at = ? " +
+      "WHERE id = ? AND deleted_at IS NULL AND archived_at IS NULL;",
+    now,
+    now,
+    id,
+  );
+  if (result.changes > 0) {
+    notifyItemsChanged();
+  }
+}
+
+/** Take an item out of the archive, back into the feed. Idempotent like archiveItem(). */
+export async function unarchiveItem(id: string): Promise<void> {
+  const db = await getDatabase();
+  const result = await db.runAsync(
+    "UPDATE items SET archived_at = NULL, updated_at = ? " +
+      "WHERE id = ? AND deleted_at IS NULL AND archived_at IS NOT NULL;",
+    Date.now(),
+    id,
+  );
+  if (result.changes > 0) {
+    notifyItemsChanged();
+  }
+}
+
+/** Counts behind the two system categories: 收藏 (saved) and 归档 (archived). */
+export interface ArchiveStateCounts {
+  /** Visible items that are not archived: what the feed shows. */
+  readonly saved: number;
+  /** Visible items that are archived. */
+  readonly archived: number;
+}
+
+/**
+ * Both system-category counts in one read.
+ *
+ * One query, not two: the two numbers are shown next to each other in the
+ * category page, and a pair from two statements could disagree when an archive
+ * lands in between. Soft-deleted rows are excluded from both.
+ */
+export async function countByArchiveState(): Promise<ArchiveStateCounts> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ saved: number; archived: number }>(
+    "SELECT " +
+      "COALESCE(SUM(CASE WHEN archived_at IS NULL THEN 1 ELSE 0 END), 0) AS saved, " +
+      "COALESCE(SUM(CASE WHEN archived_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS archived " +
+      "FROM items WHERE deleted_at IS NULL;",
+  );
+  return { saved: row?.saved ?? 0, archived: row?.archived ?? 0 };
 }
 
 export async function getFeedCounts(): Promise<FeedCounts> {

@@ -55,6 +55,11 @@ export const ITEM_STATUS_VALUES = [
  *
  * `deletedAt` is a soft delete: NULL = visible. M1 already writes it,
  * the recycle-bin UI arrives in M2 (ARCHITECTURE §3.2).
+ *
+ * `archivedAt` is the "归档" state (REQUIREMENTS-V2 §6.1): non-NULL means the
+ * item left the feed but is still in the collection, reachable from the 归档
+ * system category. It is orthogonal to `deletedAt` -- archived items are still
+ * visible everywhere `deleted_at IS NULL` is the filter.
  */
 export interface Item {
   readonly id: string;
@@ -80,5 +85,7 @@ export interface Item {
   readonly savedAt: number;
   readonly updatedAt: number;
   readonly deletedAt: number | null;
+  /** When the item was archived; null = not archived (it shows in the feed). */
+  readonly archivedAt: number | null;
   readonly dedupeHash: string | null;
 }
