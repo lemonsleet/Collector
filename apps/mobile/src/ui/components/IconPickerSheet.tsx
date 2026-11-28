@@ -12,12 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { t } from "../../i18n/copy";
-import {
-  COMMON_ICONS,
-  ICON_GROUPS,
-  iconsForGroup,
-  searchIcons,
-} from "../folderIcons";
+import { ICON_GROUPS, iconsForGroup, searchIcons } from "../folderIcons";
 import { selection } from "../haptics";
 import { iconSize, layout } from "../tokens";
 import { useColors } from "../useColors";

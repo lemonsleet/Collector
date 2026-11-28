@@ -27,7 +27,6 @@ import { useAiConfigStore } from "../../../src/state/aiStore";
 import {
   ErrorState,
   FolderPicker,
-  IconButton,
   SectionHeader,
   SettingsRow,
   SkeletonCard,
@@ -40,7 +39,7 @@ import {
   tap,
   warning as hapticWarning,
 } from "../../../src/ui/haptics";
-import { layout } from "../../../src/ui/tokens";
+import { hitSlop, layout } from "../../../src/ui/tokens";
 import { useToast } from "../../../src/ui/toast";
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -433,11 +432,24 @@ export default function ItemEditScreen() {
 
   const header = (
     <View className="bg-canvas" style={{ paddingTop: insets.top }}>
-      <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
-        <Text className="text-heading text-ink" accessibilityRole="header">
+      <View
+        className="flex-row items-center px-4"
+        style={{ height: layout.headerHeight }}
+      >
+        <Text className="flex-1 text-title text-ink" accessibilityRole="header">
           {t.edit.title}
         </Text>
+        {/* Done, not Save: every field here autosaves, so a "Save" button would be
+            a lie about when the write happens. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.menu.done}
+          hitSlop={hitSlop}
+          onPress={goBack}
+          className="min-h-11 justify-center px-1 active:opacity-70"
+        >
+          <Text className="text-label text-accent">{t.menu.done}</Text>
+        </Pressable>
       </View>
     </View>
   );
