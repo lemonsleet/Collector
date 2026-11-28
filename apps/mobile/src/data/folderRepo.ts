@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 
 import { notifyItemsChanged } from "./changeBus";
 import { getDatabase } from "./database";
+import { normalizeFolderIcon } from "./folderIconKeys";
 import { uuidv7 } from "./id";
 import { listFeedPage, listRecent, type FeedPage } from "./itemRepo";
 
@@ -324,50 +325,6 @@ export async function createFolder(
 
   notifyItemsChanged();
   return { id, name, parentId: parent, icon: chosen, sortOrder, itemCount: 0 };
-}
-
-/**
- * The icon keys the picker offers, in display order.
- *
- * Lives here rather than in the UI because it is the accepted domain of
- * `folders.icon`: setFolderIcon() rejects anything outside it, so a stale build
- * can never write a key a newer build cannot render. The UI maps each key to a
- * glyph; an unknown key from a future build renders as the default.
- */
-export const FOLDER_ICONS = [
-  "folder",
-  "folder-open",
-  "bookmark",
-  "archive",
-  "book",
-  "code",
-  "database",
-  "image",
-  "camera",
-  "film",
-  "coffee",
-  "music",
-  "terrain",
-  "pin",
-  "star",
-  "bulb",
-  "link",
-  "tray",
-] as const;
-
-export type FolderIcon = (typeof FOLDER_ICONS)[number];
-
-/** True when `key` is one the picker offers. */
-export function isFolderIcon(key: string): key is FolderIcon {
-  return (FOLDER_ICONS as readonly string[]).includes(key);
-}
-
-/** null stays null (the default glyph); an unknown key is dropped to null too. */
-export function normalizeFolderIcon(key: string | null): FolderIcon | null {
-  if (key === null) {
-    return null;
-  }
-  return isFolderIcon(key) ? key : null;
 }
 
 /**

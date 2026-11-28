@@ -29,7 +29,6 @@ import {
   addItemsToFolder,
   createFolder,
   deleteFolder,
-  FOLDER_ICONS,
   FolderNameError,
   FolderTreeError,
   getFolder,
@@ -42,6 +41,7 @@ import {
   setFolderIcon,
   renameFolder,
 } from "./folderRepo";
+import { FOLDER_ICONS } from "./folderIconKeys";
 import { countVisible, listRecent } from "./itemRepo";
 
 let db: TestDatabase;
