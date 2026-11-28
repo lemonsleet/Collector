@@ -13,7 +13,7 @@ body{background:#E9E8E4;font-family:var(--sans);color:#1A1A18;-webkit-font-smoot
 .bhead{display:flex;justify-content:space-between;align-items:flex-start;gap:56px;padding-bottom:40px}
 .bhead .dir{font-family:var(--mono);font-size:13px;letter-spacing:.08em;color:#7A786F;text-transform:uppercase}
 .bhead h1{font-size:44px;line-height:1.1;font-weight:600;letter-spacing:-.01em;margin-top:14px}
-.bhead h1 em{font-style:normal;color:#8A5A00}
+.bhead h1 em{font-style:normal;color:#1A56C4}
 .bhead .pos{margin-top:22px;font-size:16px;line-height:28px;color:#3B3A35;max-width:720px}
 .bhead .pos b{font-weight:600;color:#1A1A18}
 .bhead .form{margin-top:26px;font-size:16px;line-height:28px;color:#4A483F;max-width:740px}
@@ -38,19 +38,19 @@ body{background:#E9E8E4;font-family:var(--sans);color:#1A1A18;-webkit-font-smoot
   --bg-canvas:#08080B;--bg-surface:#212128;--bg-sunken:#15151A;--bg-overlay:rgba(0,0,0,.66);
   --ink-primary:#DFDFE5;--ink-secondary:#A8A8B2;--ink-tertiary:#8F8F99;--ink-disabled:#565660;--ink-inverse:#071310;
   --line-default:#2B2B33;--line-strong:#3D3D46;
-  --accent-default:#FFB020;--accent-pressed:#FFC65C;--accent-soft:#2B2010;--accent-inverse:#1A1206;
+  --accent-default:#5B9DFF;--accent-pressed:#7AB0FF;--accent-soft:#16233A;--accent-inverse:#071310;
   --danger-default:#FF6B6B;--danger-soft:#2E1717;
   --success-default:#6FD79B;--success-soft:#12251A;
-  --warn-default:#F0B24A;--warn-soft:#2B2110;--focus-ring:#FFB020;
+  --warn-default:#F0B24A;--warn-soft:#2B2110;--focus-ring:#5B9DFF;
 }
 .theme-light{
   --bg-canvas:#ECEAE4;--bg-surface:#FFFFFF;--bg-sunken:#E3E1D9;--bg-overlay:rgba(23,22,20,.38);
   --ink-primary:#171614;--ink-secondary:#54534D;--ink-tertiary:#62615B;--ink-disabled:#A8A79F;--ink-inverse:#FFFFFF;
   --line-default:#DCDAD2;--line-strong:#CBC9C1;
-  --accent-default:#8A5A00;--accent-pressed:#6E4700;--accent-soft:#F6EBD6;--accent-inverse:#FFFFFF;
+  --accent-default:#1A56C4;--accent-pressed:#1548A8;--accent-soft:#D6E1F6;--accent-inverse:#FFFFFF;
   --danger-default:#B3261E;--danger-soft:#FAE9E7;
   --success-default:#1F6B3B;--success-soft:#E4F1E8;
-  --warn-default:#8A4B00;--warn-soft:#FBF1DE;--focus-ring:#8A5A00;
+  --warn-default:#8A4B00;--warn-soft:#FBF1DE;--focus-ring:#1A56C4;
 }
 
 /* ---------- primitives ---------- */
@@ -95,8 +95,8 @@ svg{display:block}
 
 
 /* fab */
-.fab{position:absolute;right:18px;bottom:98px;width:56px;height:56px;border-radius:999px;background:var(--accent-default);color:var(--accent-inverse);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 28px -6px rgba(255,176,32,.45)}
-.theme-light .fab{box-shadow:0 8px 24px -8px rgba(138,90,0,.5)}
+.fab{position:absolute;right:18px;bottom:98px;width:56px;height:56px;border-radius:999px;background:var(--accent-default);color:var(--accent-inverse);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 28px -6px rgba(91,157,255,.42)}
+.theme-light .fab{box-shadow:0 8px 24px -8px rgba(26,86,196,.45)}
 
 /* dots */
 .dots{display:inline-flex;gap:3px;align-items:center;margin-left:2px}
@@ -218,7 +218,6 @@ svg{display:block}
 .tagrow2 .tn{flex:1}
 .tagrow2 .tc{font-size:13px;color:var(--ink-tertiary)}
 .tagrow2.on{color:var(--accent-default);font-weight:600}
-.tagrow2.on .tn::before{content:"";display:inline-block;width:6px;height:6px;border-radius:999px;background:var(--accent-default);margin-right:11px;vertical-align:middle;position:relative;top:-1px}
 .tagrow2.on .tc{color:var(--accent-default);opacity:.75}
 .minilist{display:flex;flex-direction:column;gap:10px}
 .mini{display:flex;gap:12px;align-items:center;background:var(--bg-surface);border-radius:16px;padding:10px;overflow:hidden}
@@ -236,12 +235,12 @@ svg{display:block}
 .sv.dim{color:var(--ink-tertiary)}
 .srow .chev{display:flex;color:var(--ink-tertiary);opacity:.7}
 .shint{font-size:13px;line-height:20px;color:var(--ink-tertiary);padding:0 16px 14px;margin-top:-4px}
-.readout{margin-top:30px;padding:0 2px}
+.readout{margin-top:26px;padding:0 2px}
 .ro-label{font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--ink-tertiary)}
-.ro-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px 12px;margin-top:14px}
+.ro-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 12px;margin-top:12px}
 .ro-n{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:24px;line-height:30px;color:var(--ink-primary);letter-spacing:-.01em}
 .ro-l{font-size:13px;line-height:18px;color:var(--ink-tertiary);margin-top:2px}
-.foot{font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--ink-tertiary);opacity:.7;text-align:center;margin-top:36px}
+.foot{font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--ink-tertiary);opacity:.7;text-align:center;margin-top:26px}
 .set .group + .group{margin-top:18px}
 
 /* ---------- state strip ---------- */
@@ -437,19 +436,55 @@ svg{display:block}
 /* ============ v5 · icon drawer (bottom sheet, list does not move) ============ */
 .sheetwrap{position:absolute;inset:0;z-index:20}
 .sheetscrim{position:absolute;inset:0;background:var(--bg-overlay)}
-.sheet.icon-sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg-surface);
-  border-radius:24px 24px 0 0;padding:10px 0 20px;
+.sheet.icon-sheet{position:absolute;left:0;right:0;bottom:0;height:64%;background:var(--bg-surface);
+  border-radius:24px 24px 0 0;padding:10px 0 20px;display:flex;flex-direction:column;
   box-shadow:0 -18px 48px -24px rgba(0,0,0,.8)}
 .sheet.icon-sheet .grab{width:36px;height:4px;border-radius:999px;background:var(--line-strong);margin:0 auto 14px}
-.ish-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 20px 16px}
+.ish-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 20px 14px;flex:0 0 auto}
 .ish-t{font-size:17px;line-height:24px;font-weight:600;color:var(--ink-primary)}
 .ish-s{font-size:13px;line-height:18px;color:var(--ink-tertiary)}
-.icongrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:0 20px}
+.icongrid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;padding:0 20px}
 .iconcell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;
-  border-radius:12px;background:var(--bg-sunken);color:var(--ink-secondary)}
+  border-radius:13px;background:var(--bg-sunken);color:var(--ink-secondary)}
 .iconcell.on{background:var(--accent-soft);color:var(--accent-default);
   box-shadow:inset 0 0 0 1.5px var(--accent-default)}
-.ish-foot{padding:16px 20px 0;font-size:13px;line-height:19px;color:var(--ink-tertiary)}
+.ish-foot{padding:14px 20px 0;font-size:13px;line-height:19px;color:var(--ink-tertiary);flex:0 0 auto;margin-top:auto}
+
+/* search inside the drawer */
+.ish-search{padding:0 20px 12px;flex:0 0 auto}
+.ish-search .field{height:44px;border-radius:14px;background:var(--bg-sunken);
+  display:flex;align-items:center;gap:10px;padding:0 14px;color:var(--ink-tertiary);font-size:16px}
+.ish-search .field .q{color:var(--ink-primary)}
+.ish-search .clr{width:18px;height:18px;border-radius:999px;background:var(--ink-disabled);
+  color:var(--bg-surface);display:flex;align-items:center;justify-content:center;margin-left:auto}
+
+/* category chips, horizontally scrollable */
+.ish-chips{display:flex;gap:8px;padding:0 20px 14px;flex:0 0 auto;overflow:hidden;
+  -webkit-mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 34px),rgba(0,0,0,0) 100%);
+  mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 34px),rgba(0,0,0,0) 100%)}
+.ish-chips.dim{opacity:.42}
+.chipcat{flex:0 0 auto;height:32px;padding:0 14px;border-radius:999px;background:var(--bg-sunken);
+  color:var(--ink-secondary);font-size:13px;line-height:32px;white-space:nowrap}
+.chipcat.on{background:var(--accent-soft);color:var(--accent-default);font-weight:500}
+.ish-gridwrap{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;padding-top:14px}
+.ish-empty{padding:26px 20px;font-size:16px;line-height:24px;color:var(--ink-tertiary);text-align:center}
+.ish-empty b{color:var(--ink-secondary);font-weight:500}
+
+/* ---- ③ settings: Data group ---- */
+.srow.link .sl{color:var(--ink-primary)}
+.srow .chev{display:flex;color:var(--ink-tertiary);opacity:.7}
+.set .group .srow + .srow{border-top:1px solid var(--line-default)}
+.set .group.tight .srow:first-child{border-top:0}
+
+/* ---- ⑤ tags rows: no dot, trailing chevron ---- */
+.tagrow2{height:52px;display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:12px;
+  font-size:16px;color:var(--ink-secondary)}
+.tagrow2 .tn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tagrow2 .tc{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12px;color:var(--ink-tertiary)}
+.tagrow2 .tchev{display:flex;color:var(--ink-tertiary);opacity:.7;flex:0 0 auto}
+.tagrow2.on{background:var(--accent-soft);color:var(--accent-default);font-weight:600}
+.tagrow2.on .tc{color:var(--accent-default);opacity:.8}
+.tagrow2.on .tchev{color:var(--accent-default);opacity:.85}
 
 /* My Categories: the user block keeps a label, the system block does not */
 .myhead{font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--ink-tertiary);
@@ -479,22 +514,15 @@ svg{display:block}
           <div class="usergroup">
             <div class="tnode open">
               <div class="trow d0"><span class="tcaret"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.5 15.5 12 9 18.5"/></svg></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5V11"/><path d="M3.5 19l2.2-6.5h15L18.5 19z"/></svg></span><span class="tlabel">Tech</span><span class="tcount mono">18</span></div>
-              <div class="trow d1"><span class="tcaret"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.5 15.5 12 9 18.5"/></svg></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6.5" rx="7" ry="2.8"/><path d="M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11"/><path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></svg></span><span class="tlabel">Databases</span><span class="tcount mono">6</span></div>
+              <div class="trow d1 sel"><span class="tcaret"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.5 15.5 12 9 18.5"/></svg></span><span class="tico sel"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6.5" rx="7" ry="2.8"/><path d="M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11"/><path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></svg></span><span class="tlabel">Databases</span><span class="tcount mono">6</span></div>
               <div class="trow d2 leaf"><span class="tcaret"></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 4l-1.6 16M16.1 4l-1.6 16M4.5 9h15M3.8 15h15"/></svg></span><span class="tlabel">SQLite</span><span class="tcount mono">4</span></div>
               <div class="trow d2 more"><span class="tcaret"></span><span class="tico"></span><span class="tlabel">2 more subfolders</span></div>
               <div class="trow d1 leaf"><span class="tcaret"></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8l-4.5 4L9 16"/><path d="M15 8l4.5 4L15 16"/></svg></span><span class="tlabel">Engineering</span><span class="tcount mono">8</span></div>
               <div class="trow d1 leaf"><span class="tcaret"></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg></span><span class="tlabel">Frontend</span><span class="tcount mono">4</span></div>
             </div>
-            <div class="tnode">
-              <div class="trow d0"><span class="tcaret"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.5 15.5 12 9 18.5"/></svg></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg></span><span class="tlabel">Photography</span><span class="tcount mono">12</span></div>
-            </div>
+            <div class="tnode"><div class="trow d0"><span class="tcaret"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.5 15.5 12 9 18.5"/></svg></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg></span><span class="tlabel">Photography</span><span class="tcount mono">12</span></div></div>
             <div class="tnode"><div class="trow d0"><span class="tcaret"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.5 15.5 12 9 18.5"/></svg></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5A1.5 1.5 0 0 0 20 18.5z"/></svg></span><span class="tlabel">Reading</span><span class="tcount mono">9</span></div></div>
             <div class="tnode"><div class="trow d0 leaf"><span class="tcaret"></span><span class="tico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5h4l1.5 3h6l1.5-3h4"/><path d="M5.5 5h13l2 7.5v5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-5z"/></svg></span><span class="tlabel">Unsorted</span><span class="tcount mono">3</span></div></div>
-          </div>
-          <div class="export">
-            <span class="ri-t">Export backup</span>
-            <span class="mono ex-n">JSON · 32 items</span>
-            <span class="chev"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5l6 6 6-6"/></svg></span>
           </div>
         </div></div>
         <div class="ntabs">
@@ -510,26 +538,30 @@ svg{display:block}
           <div class="sheet icon-sheet">
             <div class="grab"></div>
             <div class="ish-head"><span class="ish-t">Choose an icon</span><span class="ish-s">Databases</span></div>
-            <div class="icongrid">
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5V11"/><path d="M3.5 19l2.2-6.5h15L18.5 19z"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v17l-6-4-6 4z"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="4" rx="1"/><path d="M5 9v9.5h14V9"/><path d="M10 13h4"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5A1.5 1.5 0 0 0 20 18.5z"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8l-4.5 4L9 16"/><path d="M15 8l4.5 4L15 16"/></svg></span>
-              <span class="iconcell on"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6.5" rx="7" ry="2.8"/><path d="M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11"/><path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.8" cy="9.8" r="1.6"/><path d="M4 16.5l4.6-4.4 3.6 3.2 3-2.6 4.3 4.1"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="12" rx="2"/><circle cx="12" cy="13" r="3.4"/><path d="M8.5 7l1.2-2.2h4.6L15.5 7"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M8 5v14M16 5v14"/><path d="M3.5 9.5h4.5M3.5 14.5h4.5M16 9.5h4.5M16 14.5h4.5"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 8h11v6.5a4 4 0 0 1-4 4h-3a4 4 0 0 1-4-4z"/><path d="M15.5 9.5h1.8a2.2 2.2 0 0 1 0 4.4h-1.8"/><path d="M4 21h13"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="17" r="2.4"/><circle cx="17.5" cy="15" r="2.4"/><path d="M9.4 17V7.5l10.5-2V15"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l5.5-9.5 3.4 5.6 2.2-3.4L21 19z"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s6.5-6.1 6.5-11a6.5 6.5 0 1 0-13 0C5.5 14.9 12 21 12 21z"/><circle cx="12" cy="10" r="2.4"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l2.5 5.3 5.8.8-4.2 4 1 5.7-5.1-2.8-5.1 2.8 1-5.7-4.2-4 5.8-.8z"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5h6"/><path d="M10 20.5h4"/><path d="M12 3.5a5.5 5.5 0 0 1 3.2 10c-.5.4-.7.9-.7 1.5H9.5c0-.6-.2-1.1-.7-1.5A5.5 5.5 0 0 1 12 3.5z"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7L11.5 6.3"/><path d="M14 10.5a4 4 0 0 0-5.7 0L5.5 13.3a4 4 0 0 0 5.7 5.7l1.3-1.3"/></svg></span>
-              <span class="iconcell"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5h4l1.5 3h6l1.5-3h4"/><path d="M5.5 5h13l2 7.5v5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-5z"/></svg></span>
-            </div>
+            <div class="ish-search"><div class="field"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>Search icons</span></div></div>
+            <div class="ish-chips">
+            <span class="chipcat on">Common</span><span class="chipcat">Media</span><span class="chipcat">Reading</span><span class="chipcat">Tech</span><span class="chipcat">Life</span><span class="chipcat">All</span>
+          </div>
+            <div class="ish-gridwrap"><div class="icongrid">
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5V11"/><path d="M3.5 19l2.2-6.5h15L18.5 19z"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v17l-6-4-6 4z"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="4" rx="1"/><path d="M5 9v9.5h14V9"/><path d="M10 13h4"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5A1.5 1.5 0 0 0 20 18.5z"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8l-4.5 4L9 16"/><path d="M15 8l4.5 4L15 16"/></svg></span>
+              <span class="iconcell on"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6.5" rx="7" ry="2.8"/><path d="M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11"/><path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.8" cy="9.8" r="1.6"/><path d="M4 16.5l4.6-4.4 3.6 3.2 3-2.6 4.3 4.1"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="12" rx="2"/><circle cx="12" cy="13" r="3.4"/><path d="M8.5 7l1.2-2.2h4.6L15.5 7"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M8 5v14M16 5v14"/><path d="M3.5 9.5h4.5M3.5 14.5h4.5M16 9.5h4.5M16 14.5h4.5"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 8h11v6.5a4 4 0 0 1-4 4h-3a4 4 0 0 1-4-4z"/><path d="M15.5 9.5h1.8a2.2 2.2 0 0 1 0 4.4h-1.8"/><path d="M4 21h13"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="17" r="2.4"/><circle cx="17.5" cy="15" r="2.4"/><path d="M9.4 17V7.5l10.5-2V15"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l5.5-9.5 3.4 5.6 2.2-3.4L21 19z"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s6.5-6.1 6.5-11a6.5 6.5 0 1 0-13 0C5.5 14.9 12 21 12 21z"/><circle cx="12" cy="10" r="2.4"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l2.5 5.3 5.8.8-4.2 4 1 5.7-5.1-2.8-5.1 2.8 1-5.7-4.2-4 5.8-.8z"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5h6"/><path d="M10 20.5h4"/><path d="M12 3.5a5.5 5.5 0 0 1 3.2 10c-.5.4-.7.9-.7 1.5H9.5c0-.6-.2-1.1-.7-1.5A5.5 5.5 0 0 1 12 3.5z"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7L11.5 6.3"/><path d="M14 10.5a4 4 0 0 0-5.7 0L5.5 13.3a4 4 0 0 0 5.7 5.7l1.3-1.3"/></svg></span>
+              <span class="iconcell"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5h4l1.5 3h6l1.5-3h4"/><path d="M5.5 5h13l2 7.5v5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-5z"/></svg></span>
+            </div></div>
             <p class="ish-foot">The icon is saved with the category, so it follows the folder everywhere it appears.</p>
           </div>
         </div>

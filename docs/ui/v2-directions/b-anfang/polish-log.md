@@ -376,3 +376,70 @@ My Categories             ← 12px mono, ink.tertiary
 ### 没动的
 
 大屏列表密度、`Re-summarise` 的中性胶囊。
+
+---
+
+## 第 8 轮（图标搜索 + 蓝色主题 + 导出归位 + 标签箭头 + 详情 ⋯）
+
+**截了哪几张**：`_r8s5`（抽屉 Common）、`_r8s6`（抽屉搜索态）、`_r8s7`（标签页）、`_r8s8`（设置页）、
+`_r8s11`（详情页），逐张 780×1688 看；整板 `board.png`。
+
+### ① 图标面板：三层结构 + 搜索
+
+抽屉现在是「标题行 → 搜索框 → 分类 chip → 网格 → 说明」。
+搜索是**在 glyph 名字上做子串匹配**（MaterialCommunityIcons 的 name→codepoint 表），
+所以它能覆盖全部 7448 个图标，不只是 Common 那 18 个。搜索态里 chip 行保留但 `opacity:.42` 变暗，
+网格换成结果 + 一行 `7 icons match "camera"`。
+
+分类是**我自己建的一层精选**，库本身没有语义分类元数据：
+Common（那 18 个）/ Media / Reading / Tech / Life / All。chip 行横向可滑，右侧渐隐。
+
+### ② 面板高度
+
+抽屉高度写死 `64%`（屏幕 844 → 约 540px），顶部留出 36% 让人看得见 `Categories` 标题。
+格子从 44 放大到 **48–52**（`aspect-ratio:1` + 6 列 + 12px gap 在 358 里自然落在 ~49），
+gap 8→12。网格区 `justify-content:flex-start`，说明文字用 `margin-top:auto` 沉到底部。
+
+### ③ 导出数据移到设置页
+
+分类页的 `Export backup` 整行删除（连同那套 72px 右侧留白一起删干净）。
+设置页加回 **Data 分组**：`Export backup`（JSON）+ `Storage used`（41.2 MB）。
+「On this device」读数块**保留**，没有并进 Data 分组——理由写在 direction.md。
+
+### ④ 主题色改蓝
+
+| token | 旧（琥珀） | 新（蓝）暗 | 新（蓝）明 |
+|---|---|---|---|
+| `accent.default` | `#FFB020` / `#8A5A00` | `#5B9DFF` | `#1A56C4` |
+| `accent.pressed` | `#FFC65C` / `#6E4700` | `#7AB0FF` | `#1548A8` |
+| `accent.soft` | `#2B2010` / `#F6EBD6` | `#16233A` | `#D6E1F6` |
+| `accent.inverse` | `#1A1206` / `#FFFFFF` | `#071310` | `#FFFFFF` |
+
+连带改的：FAB 阴影从 `rgba(255,176,32,.45)` 换成 `rgba(91,157,255,.42)`；
+板头 accent 词与色卡；`focus.ring` 跟着 accent。全文件 grep 确认 **0 处琥珀残留**。
+`warn` 保持 `#F0B24A`（语义色）——和蓝不相邻出现，实测 warn/surface 8.51 仍可读。
+
+### ⑤ 标签页：去圆点、加箭头
+
+删掉 `.tagrow2.on .tn::before` 那个 6px 圆点；每行最右加 `›`（18px，`ink.tertiary`，选中转 accent）。
+选中态改成 `accent-soft` 底 + accent 文字 + 600 字重——和分类树的选中态同源。
+
+### ⑥ 详情页加 ⋯
+
+顶部右侧就是 `⋯`，点开和卡片同一个面板。**和吸底工具栏的 Archive / Edit 重叠是有意的**，
+理由写进 direction.md §11.6。
+
+### 本轮最伤的三处
+
+1. **抽屉 64% 高度中间空了一大块。** 3 行图标只占约 200px，网格区 `justify-content:center`
+   把空白分到上下两边，看起来像加载失败。改成 `flex-start` + 说明 `margin-top:auto`，
+   空白全部沉到说明上方，读起来是"内容在上、脚注在下"。
+2. **标签页选中行的圆点没删干净。** 改 CSS 时漏了 `.tagrow2.on .tn::before`，
+   截图里 `night-city` 前面还有一个蓝点。补删后重截。
+3. **设置页 About 被 Tab 栏切掉。** 加了 Data 分组后总高多出约 60px。
+   收 `.readout` margin 30→26、`ro-grid` gap 20→16、`.foot` margin 36→26，About 完整露出。
+
+### 顺带发现的一处数据不一致
+
+主人给的浅色 `accent / accent.soft` 是 **5.53**，我按 sRGB 逐通道算出来是 **5.03**
+（`#1A56C4` on `#D6E1F6`）。两者都 >4.5，结论不变，但 direction.md 里记的是我实测的 5.03。
