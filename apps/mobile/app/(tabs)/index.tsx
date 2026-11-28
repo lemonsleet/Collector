@@ -38,14 +38,12 @@ import {
   ErrorState,
   Fab,
   Button,
-  FolderFilterChips,
   FolderNameDialog,
   FolderPicker,
   IconButton,
   ItemCard,
   ItemGridCard,
   OfflineBanner,
-  PlatformFilterChips,
   QuickActionSheet,
   SearchBar,
   SearchInput,
@@ -92,7 +90,6 @@ export default function FeedScreen() {
   const load = useFeedStore((state) => state.load);
   // Platform view (ARCHITECTURE §3.1): one registry id or null for "all".
   const platform = useFeedStore((state) => state.platform);
-  const setPlatform = useFeedStore((state) => state.setPlatform);
   // User axis (PRODUCT-REVIEW §8): combines with platform via AND in SQL.
   const folderId = useFeedStore((state) => state.folderId);
   const setFolder = useFeedStore((state) => state.setFolder);
@@ -399,16 +396,6 @@ export default function FeedScreen() {
     [selectedIds, exitSelection, show],
   );
 
-  const choosePlatform = (next: Platform | null): void => {
-    exitSelection();
-    void setPlatform(next);
-  };
-
-  const chooseFolder = (next: string | null): void => {
-    exitSelection();
-    void setFolder(next);
-  };
-
   const clearAllFilters = (): void => {
     exitSelection();
     void clearFilters();
@@ -628,9 +615,6 @@ export default function FeedScreen() {
       : t.feed.filterSummary(filterLabels, visibleCount);
   // Chips appear with the collection and stay while a filter is active, so the
   // user can always undo the filter even if the view it produced is empty.
-  const showPlatformChips = counts.total > 0 || platform !== null;
-  const showFolderChips =
-    !searchActive && (counts.total > 0 || folders.length > 0 || folderId !== null);
 
   const feedBody: ReactNode = showError ? (
     <ErrorState
@@ -1006,42 +990,41 @@ export default function FeedScreen() {
       ) : null}
 
       <View style={{ flex: 1 }}>
-        {!selecting && !searchActive && showPlatformChips ? (
-          <PlatformFilterChips defs={platformDefs} selected={platform} onSelect={choosePlatform} />
-        ) : null}
-
-        {!selecting && showFolderChips ? (
-          <FolderFilterChips
-            folders={folders}
-            selected={folderId}
-            onSelect={chooseFolder}
-            onCreate={() => setFolderDialogOpen(true)}
-            onManage={() => router.push("/categories")}
-          />
-        ) : null}
-
-        {!selecting && filtersActive && !searchActive ? (
-          <View
-            style={{
-              paddingHorizontal: layout.pagePadding,
-              paddingTop: 2,
-              paddingBottom: 4,
-            }}
-            className="flex-row items-center"
-          >
-            <Text className="flex-1 text-meta text-ink-subtle" numberOfLines={1}>
-              {filterSummaryText}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.feed.clearFilters}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              onPress={clearAllFilters}
-              className="ml-2 min-h-8 justify-center active:opacity-70"
+        {/*
+          One quiet line instead of the old chip rows (direction B): the platform
+          and category axes moved to their own tabs, so a filter is now something
+          you arrive with from Categories or Tags -- not something to browse here.
+          When one IS active it is stated in words with a way out; otherwise the
+          line just says how much is saved and when the newest arrived.
+        */}
+        {!selecting && !searchActive ? (
+          filtersActive ? (
+            <View
+              style={{ paddingHorizontal: layout.pagePadding, paddingBottom: 8 }}
+              className="flex-row items-center"
             >
-              <Text className="text-label text-accent">{t.feed.clearFilters}</Text>
-            </Pressable>
-          </View>
+              <Text className="flex-1 text-meta text-ink-subtle" numberOfLines={1}>
+                {filterSummaryText}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.feed.clearFilters}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={clearAllFilters}
+                className="ml-2 min-h-8 justify-center active:opacity-70"
+              >
+                <Text className="text-label text-accent">{t.feed.clearFilters}</Text>
+              </Pressable>
+            </View>
+          ) : counts.total > 0 ? (
+            <Text
+              style={{ paddingHorizontal: layout.pagePadding, paddingBottom: 8 }}
+              className="text-meta text-ink-subtle"
+              numberOfLines={1}
+            >
+              {t.feed.countLine(counts.total, relativeTime(items[0]?.savedAt ?? Date.now()))}
+            </Text>
+          ) : null
         ) : null}
 
         {feedBody}

@@ -167,7 +167,9 @@ function allGlyphNames(): readonly string[] {
   if (glyphNames !== null) {
     return glyphNames;
   }
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy on purpose
+  // Lazy on purpose: the glyphmap is ~90 KB of JSON and the feed never needs it,
+  // so the picker pays for it the first time it opens.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const map =
     require("@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/Ionicons.json") as Record<
       string,
