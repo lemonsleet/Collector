@@ -24,19 +24,26 @@ import { useIsOffline } from "../../src/state/network";
 import {
   ConfidenceBadge,
   ErrorState,
-  IconButton,
   InvalidBadge,
   OfflineBanner,
   PlatformChip,
   PulsingDots,
+  QuickActionSheet,
   SectionHeader,
   SkeletonCard,
   type IoniconName,
 } from "../../src/ui/components";
 import { formatDuration, relativeTime } from "../../src/ui/format";
 import { error as hapticError, success as hapticSuccess } from "../../src/ui/haptics";
-import { cardState, coverSource, displayTitle, isLocalOnlyPlatform } from "../../src/ui/itemView";
-import { layout } from "../../src/ui/tokens";
+import {
+  cardState,
+  coverSource,
+  displayTitle,
+  isLocalOnlyPlatform,
+  platformLabel,
+} from "../../src/ui/itemView";
+import { hitSlop, iconSize, layout } from "../../src/ui/tokens";
+import { usePlatformStore } from "../../src/state/platformStore";
 import { useToast } from "../../src/ui/toast";
 import { useColors } from "../../src/ui/useColors";
 /**
@@ -55,6 +62,7 @@ export default function ItemDetailScreen() {
   const { width } = useWindowDimensions();
   const offline = useIsOffline();
   const { show } = useToast();
+  const defs = usePlatformStore((store) => store.defs);
 
   const seed = useFeedStore((state) => state.items.find((candidate) => candidate.id === id));
   const pendingCount = useFeedStore((state) => state.counts.pending);
@@ -71,6 +79,8 @@ export default function ItemDetailScreen() {
   const [itemFolders, setItemFolders] = useState<FolderSummary[]>([]);
   const [itemTags, setItemTags] = useState<TagSummary[]>([]);
   const [busy, setBusy] = useState(false);
+  /** Quick-action sheet; same component the feed cards open. */
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const goBack = useCallback((): void => {
     if (router.canGoBack()) {
@@ -264,11 +274,42 @@ export default function ItemDetailScreen() {
     }
   }, [busy, item, show]);
 
+  /**
+   * Floating controls over the cover, not a title bar (direction B).
+   *
+   * The cover bleeds to the top of the screen, so the two buttons sit on top of
+   * the image. Each gets its own translucent disc: white glyphs on a bright
+   * photograph are invisible, and this app has plenty of bright covers (a desk,
+   * a pizza, a white studio shot).
+   */
   const header = (
-    <View className="bg-canvas" style={{ paddingTop: insets.top }}>
-      <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
-      </View>
+    <View
+      className="absolute left-0 right-0 z-10 flex-row items-center justify-between px-4"
+      style={{ top: insets.top + 8 }}
+      pointerEvents="box-none"
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t.common.back}
+        hitSlop={hitSlop}
+        onPress={goBack}
+        style={{ backgroundColor: "rgba(0,0,0,0.38)" }}
+        className="h-9 w-9 items-center justify-center rounded-full"
+      >
+        <Ionicons name="chevron-back" size={iconSize.lg} color="#FFFFFF" />
+      </Pressable>
+      {item !== null ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.menu.title}
+          hitSlop={hitSlop}
+          onPress={() => setMenuOpen(true)}
+          style={{ backgroundColor: "rgba(0,0,0,0.38)" }}
+          className="h-9 w-9 items-center justify-center rounded-full"
+        >
+          <Ionicons name="ellipsis-horizontal" size={iconSize.md} color="#FFFFFF" />
+        </Pressable>
+      ) : null}
     </View>
   );
 
@@ -411,9 +452,7 @@ export default function ItemDetailScreen() {
           ) : body.length > 0 ? (
             <Text
               className="text-body text-ink-muted"
-              numberOfLines={
-                item.platform === "note" ? undefined : summaryExpanded ? undefined : 6
-              }
+              numberOfLines={item.platform === "note" ? undefined : summaryExpanded ? undefined : 6}
               selectable
             >
               {body}
@@ -560,6 +599,51 @@ export default function ItemDetailScreen() {
         />
       </View>
 
+      <QuickActionSheet
+        visible={menuOpen}
+        title={displayTitle(item)}
+        subtitle={
+          platformLabel(item.platform, defs) +
+          (duration === null ? "" : " · " + duration) +
+          " · " +
+          relativeTime(item.savedAt)
+        }
+        actions={[
+          {
+            id: "archive-toggle",
+            label: archived ? t.menu.save : t.menu.unsave,
+            icon: archived ? "bookmark-outline" : "bookmark",
+            onPress: () => void onToggleArchive(),
+          },
+          {
+            id: "archive",
+            label: t.menu.archive,
+            icon: "archive-outline",
+            detail: archived ? t.item.archived : undefined,
+            onPress: () => void onArchive(),
+          },
+          {
+            id: "edit-tags",
+            label: t.menu.editTags,
+            icon: "pricetags-outline",
+            onPress: () => router.push({ pathname: "/item/[id]/edit", params: { id: item.id } }),
+          },
+          {
+            id: "move",
+            label: t.menu.moveToCategory,
+            icon: "folder-outline",
+            onPress: () => router.push({ pathname: "/item/[id]/edit", params: { id: item.id } }),
+          },
+          {
+            id: "copy",
+            label: t.menu.copyLink,
+            icon: "link-outline",
+            onPress: () => void onCopyLink(),
+          },
+        ]}
+        onClose={() => setMenuOpen(false)}
+      />
+
       <Modal
         visible={viewerOpen}
         transparent
@@ -638,11 +722,7 @@ function ToolButton({
       style={{ minHeight: 48 }}
       className="flex-1 items-center justify-center py-1 active:opacity-70"
     >
-      <Ionicons
-        name={icon}
-        size={22}
-        color={disabled ? colors.inkDisabled : colors.ink}
-      />
+      <Ionicons name={icon} size={22} color={disabled ? colors.inkDisabled : colors.ink} />
       <Text
         className="mt-1 text-caption text-ink-subtle"
         numberOfLines={1}
@@ -653,4 +733,3 @@ function ToolButton({
     </Pressable>
   );
 }
-
