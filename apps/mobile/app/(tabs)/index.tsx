@@ -788,8 +788,10 @@ export default function FeedScreen() {
                 summary={item.summary}
                 platform={item.platform}
                 savedAt={item.savedAt}
+                tags={tagsByItem.get(item.id)}
                 invalid={invalidIds.has(item.id)}
                 onConfigureAi={selecting ? undefined : aiActionFor(item.platform)}
+                onMore={selecting ? undefined : () => setMenuFor(item)}
                 onPress={() =>
                   selecting
                     ? toggleSelected(item.id)
@@ -814,8 +816,10 @@ export default function FeedScreen() {
       snippet={result.matchedField === "title" ? null : snippetWindow(result, highlightQuery)}
       platform={result.item.platform}
       savedAt={result.item.savedAt}
+      tags={tagsByItem.get(result.item.id)}
       invalid={searchInvalidIds.has(result.item.id)}
       onConfigureAi={aiActionFor(result.item.platform)}
+      onMore={() => setMenuFor(result.item)}
       onPress={() => router.push({ pathname: "/item/[id]", params: { id: result.item.id } })}
     />
   );

@@ -157,9 +157,16 @@ export function ItemCard({
           <Text className="text-meta text-ink-subtle" numberOfLines={1}>
             {label} · {relativeTime(savedAt)}
           </Text>
-          <View className="mx-2 h-3 w-px bg-line" />
+          {/*
+            The divider only exists when there is something on the other side of
+            it: a lone "|" after the time reads as a rendering bug, not as a
+            separator (seen on device).
+          */}
           {tags !== undefined && tags.length > 0 ? (
-            <TagRail tags={tags} fadeWidth={62} />
+            <>
+              <View className="mx-2 h-3 w-px bg-line" />
+              <TagRail tags={tags} fadeWidth={62} />
+            </>
           ) : (
             <View className="flex-1" />
           )}
