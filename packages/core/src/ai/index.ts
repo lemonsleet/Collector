@@ -7,14 +7,15 @@ export type {
 } from "./provider";
 
 export { AiTransportError } from "./http";
-export type {
-  AiHttpClient,
-  AiHttpRequestInit,
-  AiHttpResponse,
-  AiTransportFailure,
-} from "./http";
+export type { AiHttpClient, AiHttpRequestInit, AiHttpResponse, AiTransportFailure } from "./http";
 
-export { AI_MAX_ATTEMPTS, AI_REQUEST_TIMEOUT_MS, DEEPSEEK_DEFAULT_BASE_URL, DEEPSEEK_DEFAULT_MODEL, DeepSeekProvider } from "./deepseek";
+export {
+  AI_MAX_ATTEMPTS,
+  AI_REQUEST_TIMEOUT_MS,
+  DEEPSEEK_DEFAULT_BASE_URL,
+  DEEPSEEK_DEFAULT_MODEL,
+  DeepSeekProvider,
+} from "./deepseek";
 export type { DeepSeekProviderOptions, DetailedSummarizeResult } from "./deepseek";
 
 export { AiError, aiErrorFromStatus, toAiError, toAiFailureKind } from "./errors";
@@ -33,11 +34,7 @@ export { canonicalKey, normalizeCategoryL1, normalizeTag, splitTags } from "./no
 export type { TagSplit } from "./normalize";
 
 export type { SummaryValidationResult, ValidationResult } from "./validate";
-export {
-  validateModelOutput,
-  validateSummarizeOutput,
-  validateSummaryText,
-} from "./validate";
+export { validateModelOutput, validateSummarizeOutput, validateSummaryText } from "./validate";
 
 export { PROMPT_BODY_MAX_CHARS, buildSummarizePrompt, formatPromptDuration } from "./prompt";
 export type { PromptMessages } from "./prompt";

@@ -97,7 +97,7 @@ export const TAG_SYNONYMS: Readonly<Record<string, string>> = {
   rn: "react-native",
   sqlite3: "sqlite",
   性能调优: "性能优化",
-  "性能优化技巧": "性能优化",
+  性能优化技巧: "性能优化",
   架构: "架构设计",
   系统设计: "架构设计",
   避坑: "踩坑",

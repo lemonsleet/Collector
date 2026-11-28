@@ -218,6 +218,28 @@ export const SCHEMA_V4_SQL = `
 ALTER TABLE folders ADD COLUMN icon TEXT;
 `;
 
+/**
+ * Schema v5: `items.favorited_at`.
+ *
+ * v3 shipped with ONE binary axis (`archived_at`), and the UI read it as "saved".
+ * That conflated two different decisions: whether an item is in your collection at
+ * all, and whether you have marked it as one of the ones you actually care about.
+ * A shared link is in the collection the moment it arrives, but nobody chose it --
+ * so the card's star has to start empty.
+ *
+ *  - NULL  = never favourited (the default for anything that arrives by share);
+ *  - value = the moment the user starred it.
+ *
+ * `archived_at` keeps its meaning (moved out of the feed, still in the collection),
+ * which is why unstarring and archiving are now separate actions on separate
+ * columns instead of two readings of the same one.
+ */
+export const SCHEMA_V5_SQL = `
+ALTER TABLE items ADD COLUMN favorited_at INTEGER;
+
+CREATE INDEX IF NOT EXISTS ix_items_favorited ON items(favorited_at);
+`;
+
 /** SQL literal for one nullable text value (single quotes escaped, never interpolated). */
 function sqlText(value: string | null): string {
   if (value === null) {

@@ -14,11 +14,7 @@ import { TAG_VOCABULARY } from "./vocabulary";
 
 /** Lower-cased, trimmed, without a leading '#', whitespace collapsed. */
 export function canonicalKey(raw: string): string {
-  return raw
-    .trim()
-    .replace(/^#+/, "")
-    .replace(/\s+/g, " ")
-    .toLowerCase();
+  return raw.trim().replace(/^#+/, "").replace(/\s+/g, " ").toLowerCase();
 }
 
 const TAG_BY_KEY: ReadonlyMap<string, string> = new Map(

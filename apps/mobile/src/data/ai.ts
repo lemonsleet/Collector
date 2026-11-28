@@ -66,11 +66,7 @@ export function providerFor(
  * same "network" class).
  */
 export type TestFailureView =
-  | "unauthorized"
-  | "payment_required"
-  | "rate_limited"
-  | "timeout"
-  | "network";
+  "unauthorized" | "payment_required" | "rate_limited" | "timeout" | "network";
 
 export function testFailureView(result: TestResult): TestFailureView | null {
   if (result.ok) {

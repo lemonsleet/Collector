@@ -6,6 +6,7 @@ import {
   MIGRATION_V2_SQL,
   MIGRATION_V3_SQL,
   MIGRATION_V4_SQL,
+  MIGRATION_V5_SQL,
 } from "../migrations";
 
 /**
@@ -30,6 +31,7 @@ export const MIGRATION_SQL_IN_ORDER = [
   MIGRATION_V2_SQL,
   MIGRATION_V3_SQL,
   MIGRATION_V4_SQL,
+  MIGRATION_V5_SQL,
 ] as const;
 
 export class TestDatabase {

@@ -2,7 +2,13 @@ import { DatabaseSync } from "node:sqlite";
 import type { SQLiteDatabase } from "expo-sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL } from "./migrations";
+import {
+  MIGRATION_V1_SQL,
+  MIGRATION_V2_SQL,
+  MIGRATION_V3_SQL,
+  MIGRATION_V4_SQL,
+  MIGRATION_V5_SQL,
+} from "./migrations";
 
 /**
  * Feed paging against a real SQLite engine (node:sqlite), same boundary trick as
@@ -28,11 +34,15 @@ vi.mock("./database", () => ({
 }));
 
 import {
+  archiveItem,
+  favoriteItem,
   listFeedPage,
   listInvalidItemIds,
+  listRecent,
   readSourceMeta,
   saveSourceMeta,
   SOURCE_META_INVALID,
+  unfavoriteItem,
 } from "./itemRepo";
 
 type Bind = string | number | bigint | null | Uint8Array;
@@ -45,7 +55,13 @@ class TestDatabase {
     // Every migration, in order: the repositories are written against the latest
     // schema, and a test that stopped at v1 would pass while the real database
     // (folders.parent_id, items.archived_at) rejects the same SQL.
-    for (const sql of [MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL]) {
+    for (const sql of [
+      MIGRATION_V1_SQL,
+      MIGRATION_V2_SQL,
+      MIGRATION_V3_SQL,
+      MIGRATION_V4_SQL,
+      MIGRATION_V5_SQL,
+    ]) {
       this.engine.exec(sql);
     }
   }
@@ -191,6 +207,49 @@ describe("listFeedPage", () => {
     });
     expect(next.items.map((item) => item.id)).toEqual(["bili-2"]);
     expect(next.nextCursor).toBeNull();
+  });
+});
+
+describe("favorite", () => {
+  it("stars and unstars without touching the archive state", async () => {
+    insertItem("item-a", 1_700_000_000_000);
+    expect((await listRecent(10))[0]?.favoritedAt).toBeNull();
+
+    await favoriteItem("item-a");
+    const starred = (await listRecent(10))[0];
+    expect(starred?.favoritedAt).not.toBeNull();
+    // The star is a separate axis: the item is still in the collection.
+    expect(starred?.archivedAt).toBeNull();
+
+    await unfavoriteItem("item-a");
+    expect((await listRecent(10))[0]?.favoritedAt).toBeNull();
+  });
+
+  it("is idempotent: starring twice keeps the first timestamp", async () => {
+    insertItem("item-a", 1_700_000_000_000);
+    await favoriteItem("item-a");
+    const first = (await listRecent(10))[0]?.favoritedAt;
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await favoriteItem("item-a");
+    expect((await listRecent(10))[0]?.favoritedAt).toBe(first);
+  });
+
+  it("keeps archive and star independent in both directions", async () => {
+    insertItem("item-a", 1_700_000_000_000);
+
+    // Archive does not star.
+    await archiveItem("item-a");
+    const archived = (await listRecent(10, null, { archived: true }))[0];
+    expect(archived?.favoritedAt).toBeNull();
+
+    // Star does not unarchive.
+    await favoriteItem("item-a");
+    const stillArchived = (await listRecent(10, null, { archived: true }))[0];
+    expect(stillArchived?.favoritedAt).not.toBeNull();
+    expect(stillArchived?.archivedAt).not.toBeNull();
+    // ...and it did not reappear in the feed.
+    expect(await listRecent(10, null, { archived: false })).toHaveLength(0);
   });
 });
 

@@ -9,9 +9,11 @@ const HEX = "0123456789abcdef";
 
 function randomBytes(length: number): Uint8Array {
   const bytes = new Uint8Array(length);
-  const cryptoApi = (globalThis as {
-    crypto?: { getRandomValues?: (target: Uint8Array) => Uint8Array };
-  }).crypto;
+  const cryptoApi = (
+    globalThis as {
+      crypto?: { getRandomValues?: (target: Uint8Array) => Uint8Array };
+    }
+  ).crypto;
   if (cryptoApi?.getRandomValues !== undefined) {
     cryptoApi.getRandomValues(bytes);
     return bytes;

@@ -63,6 +63,7 @@ const ITEM_COLUMNS = [
   "updated_at",
   "deleted_at",
   "archived_at",
+  "favorited_at",
   "dedupe_hash",
 ] as const;
 
@@ -141,6 +142,7 @@ interface ItemRow {
   updated_at: number;
   deleted_at: number | null;
   archived_at: number | null;
+  favorited_at: number | null;
   dedupe_hash: string | null;
 }
 
@@ -239,6 +241,7 @@ function mapRow(row: ItemRow): Item {
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
     archivedAt: row.archived_at,
+    favoritedAt: row.favorited_at,
     dedupeHash: row.dedupe_hash,
   };
 }
@@ -929,6 +932,45 @@ export async function unarchiveItem(id: string): Promise<void> {
   const result = await db.runAsync(
     "UPDATE items SET archived_at = NULL, updated_at = ? " +
       "WHERE id = ? AND deleted_at IS NULL AND archived_at IS NOT NULL;",
+    Date.now(),
+    id,
+  );
+  if (result.changes > 0) {
+    notifyItemsChanged();
+  }
+}
+
+/**
+ * Star an item (the card's 收藏 action, schema v5).
+ *
+ * Distinct from archiving: this records that the user chose the item, and it does
+ * NOT change where the item shows up. A link that arrives by share is in the
+ * collection but unstarred, which is why the star starts empty.
+ *
+ * Idempotent: starring an already-starred item keeps the original timestamp so the
+ * "starred on" date does not move on every tap.
+ */
+export async function favoriteItem(id: string): Promise<void> {
+  const db = await getDatabase();
+  const now = Date.now();
+  const result = await db.runAsync(
+    "UPDATE items SET favorited_at = ?, updated_at = ? " +
+      "WHERE id = ? AND deleted_at IS NULL AND favorited_at IS NULL;",
+    now,
+    now,
+    id,
+  );
+  if (result.changes > 0) {
+    notifyItemsChanged();
+  }
+}
+
+/** Remove the star; the item stays in the collection. Idempotent like favoriteItem(). */
+export async function unfavoriteItem(id: string): Promise<void> {
+  const db = await getDatabase();
+  const result = await db.runAsync(
+    "UPDATE items SET favorited_at = NULL, updated_at = ? " +
+      "WHERE id = ? AND deleted_at IS NULL AND favorited_at IS NOT NULL;",
     Date.now(),
     id,
   );

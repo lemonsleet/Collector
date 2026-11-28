@@ -7,6 +7,7 @@ import {
   MIGRATION_V2_SQL,
   MIGRATION_V3_SQL,
   MIGRATION_V4_SQL,
+  MIGRATION_V5_SQL,
 } from "./migrations";
 
 /**
@@ -56,7 +57,13 @@ class TestDatabase {
     // Every migration, in order: the repositories are written against the latest
     // schema, and a test that stopped at v1 would pass while the real database
     // (folders.parent_id, items.archived_at) rejects the same SQL.
-    for (const sql of [MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL]) {
+    for (const sql of [
+      MIGRATION_V1_SQL,
+      MIGRATION_V2_SQL,
+      MIGRATION_V3_SQL,
+      MIGRATION_V4_SQL,
+      MIGRATION_V5_SQL,
+    ]) {
       this.engine.exec(sql);
     }
   }

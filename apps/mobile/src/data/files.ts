@@ -17,7 +17,17 @@ const MIME_EXTENSIONS: Readonly<Record<string, string>> = {
   "image/avif": ".avif",
 };
 
-const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".bmp", ".avif"];
+const ALLOWED_EXTENSIONS = [
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+  ".gif",
+  ".heic",
+  ".heif",
+  ".bmp",
+  ".avif",
+];
 
 function documentsDirectory(): string {
   const dir = FileSystem.documentDirectory;

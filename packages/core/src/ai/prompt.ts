@@ -54,10 +54,7 @@ export function buildSummarizePrompt(input: SummarizeInput): PromptMessages {
   const body =
     bodyChars.length <= limit ? bodyChars.join("") : bodyChars.slice(0, limit).join("") + "…";
 
-  const lines = [
-    "标题：" + shown(input.title),
-    "作者：" + shown(input.authorName),
-  ];
+  const lines = ["标题：" + shown(input.title), "作者：" + shown(input.authorName)];
   const duration = formatPromptDuration(input.durationSec);
   if (duration.length > 0) {
     lines.push("时长：" + duration);

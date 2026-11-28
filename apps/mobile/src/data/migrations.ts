@@ -6,6 +6,7 @@ import {
   SCHEMA_V2_SQL,
   SCHEMA_V3_SQL,
   SCHEMA_V4_SQL,
+  SCHEMA_V5_SQL,
   platformSeedSql,
 } from "./schema";
 
@@ -78,6 +79,19 @@ export const MIGRATION_V3_SQL = SCHEMA_V3_SQL;
 export const MIGRATION_V4_SQL = SCHEMA_V4_SQL;
 
 /**
+ * v5 SQL as a pure string: `items.favorited_at` (the star, separate from archive).
+ *
+ * Why an existing v4 install upgrades safely:
+ *  - additive only -- one nullable ADD COLUMN plus one index;
+ *  - no backfill on purpose: an item that is in the collection but was never
+ *    starred must render an EMPTY star, so writing "favourited" for existing rows
+ *    would be inventing a choice the user never made. Existing rows read as
+ *    not-favourited, which is the truthful state;
+ *  - CREATE INDEX IF NOT EXISTS keeps a retry idempotent.
+ */
+export const MIGRATION_V5_SQL = SCHEMA_V5_SQL;
+
+/**
  * Migration table walked by db.migrate(): migrations[n] has version n + 1.
  * PRAGMA user_version is the cursor (ARCHITECTURE §3.4).
  */
@@ -86,6 +100,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 2, name: "platform_registry", sql: MIGRATION_V2_SQL },
   { version: 3, name: "folder_tree_and_archive", sql: MIGRATION_V3_SQL },
   { version: 4, name: "folder_icon", sql: MIGRATION_V4_SQL },
+  { version: 5, name: "item_favorite", sql: MIGRATION_V5_SQL },
 ];
 
 /** Highest schema version this build knows about. */

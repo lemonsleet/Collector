@@ -87,5 +87,14 @@ export interface Item {
   readonly deletedAt: number | null;
   /** When the item was archived; null = not archived (it shows in the feed). */
   readonly archivedAt: number | null;
+  /**
+   * When the user starred the item; null = never starred.
+   *
+   * Separate from `archivedAt` on purpose (schema v5): being in the collection
+   * (which a shared link is the moment it arrives) is not the same as the user
+   * having chosen it. The card's star reads this column, so a freshly shared item
+   * starts unstarred.
+   */
+  readonly favoritedAt: number | null;
   readonly dedupeHash: string | null;
 }

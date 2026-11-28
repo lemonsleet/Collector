@@ -57,13 +57,31 @@ export async function runDbSelfTest(): Promise<DbSelfTest> {
       const summary = i % 7 === 0 ? "这条讲机器学习与索引优化" : "常规摘要 " + i;
       await db.runAsync(
         "insert into items (id, platform, url_canonical, url_raw, content_type, title, body_text, summary, notes, origin, status, saved_at, updated_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        "selftest-" + i, "web", "https://example.com/st/" + i, "https://example.com/st/" + i,
-        "link", title, body, summary, "", JSON.stringify(["manual"]), "ready", Date.now(), Date.now(),
+        "selftest-" + i,
+        "web",
+        "https://example.com/st/" + i,
+        "https://example.com/st/" + i,
+        "link",
+        title,
+        body,
+        summary,
+        "",
+        JSON.stringify(["manual"]),
+        "ready",
+        Date.now(),
+        Date.now(),
       );
-      const row = await db.getFirstAsync<{ rowid: number }>("select rowid as rowid from items where id = ?", "selftest-" + i);
+      const row = await db.getFirstAsync<{ rowid: number }>(
+        "select rowid as rowid from items where id = ?",
+        "selftest-" + i,
+      );
       await db.runAsync(
         "insert into items_fts (rowid, title, summary, notes, body_text) values (?,?,?,?,?)",
-        row?.rowid ?? 0, title, summary, "", body,
+        row?.rowid ?? 0,
+        title,
+        summary,
+        "",
+        body,
       );
     }
     base.seeded = 300;
@@ -71,14 +89,16 @@ export async function runDbSelfTest(): Promise<DbSelfTest> {
 
     const q1 = Date.now();
     const long = await db.getAllAsync<{ n: number }>(
-      "select count(*) as n from items_fts where items_fts match ?", '"机器学习"',
+      "select count(*) as n from items_fts where items_fts match ?",
+      '"机器学习"',
     );
     base.ftsLong = long[0]?.n ?? -1;
     base.ftsLongMs = Date.now() - q1;
 
     const q2 = Date.now();
     const short = await db.getAllAsync<{ n: number }>(
-      "select count(*) as n from items_fts where items_fts match ?", '"索引"',
+      "select count(*) as n from items_fts where items_fts match ?",
+      '"索引"',
     );
     base.ftsShort = short[0]?.n ?? -1;
     base.ftsShortMs = Date.now() - q2;
@@ -86,7 +106,9 @@ export async function runDbSelfTest(): Promise<DbSelfTest> {
     const q3 = Date.now();
     const like = await db.getAllAsync<{ n: number }>(
       "select count(*) as n from items where (title like ? or summary like ? or notes like ?) and deleted_at is null",
-      "%索引%", "%索引%", "%索引%",
+      "%索引%",
+      "%索引%",
+      "%索引%",
     );
     base.likeShort = like[0]?.n ?? -1;
     base.likeShortMs = Date.now() - q3;
