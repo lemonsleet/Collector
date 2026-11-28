@@ -1,75 +1,52 @@
 /**
- * The icon keys a category may store (`folders.icon`, schema v4).
+ * The icon stored on a category (`folders.icon`, schema v4).
  *
- * A pure module on purpose: the repository needs the whitelist to validate writes,
- * and the icon picker needs the same list to render its "Common" tab. Keeping it
- * here means neither side has to import the other, and a UI test can load the keys
- * without dragging expo-sqlite into the bundle.
+ * WHAT IS STORED: a MaterialCommunityIcons glyph name such as `database-outline`.
+ * Not an image, not a numeric id -- a name is readable in the database, survives a
+ * font upgrade that keeps the name, and needs no lookup table to interpret.
  *
- * The value stored is a KEY, not an image: the UI maps it to a glyph, so changing
- * the icon set is a UI change and never a migration. NULL stays a legitimate value
- * ("never chosen" -> the default folder glyph).
+ * WHY THERE IS NO CLOSED WHITELIST ANY MORE: the picker offers the whole font
+ * (7,448 glyphs, searchable), so a fixed 18-key set would be a wall the user hits
+ * one tap after the sheet opens. The data layer therefore validates the SHAPE of
+ * the value (a safe glyph-name string) and the UI resolves it against the bundled
+ * glyphmap when drawing, falling back to the plain folder glyph for a name this
+ * build does not have. That keeps the repository free of UI imports and lets the
+ * icon set grow without a migration.
+ *
+ * NULL stays a legitimate value: "never chosen" -> the default folder glyph.
  */
-export const FOLDER_ICONS = [
-  "folder",
-  "folder-open",
-  "bookmark",
-  "archive",
-  "book",
-  "code",
-  "database",
-  "image",
-  "camera",
-  "film",
-  "coffee",
-  "music",
-  "terrain",
-  "pin",
-  "star",
-  "bulb",
-  "link",
-  "tray",
-] as const;
 
-export type FolderIcon = (typeof FOLDER_ICONS)[number];
+/** The glyph a category shows until the user picks one. */
+export const DEFAULT_FOLDER_ICON = "folder-outline";
 
 /**
- * The MaterialCommunityIcons glyph each key renders as.
- *
- * Separate from the key so a key is a stable contract ("this category is about
- * cameras") while the glyph is a presentation choice that can be restyled without
- * touching stored data.
+ * Glyph names are lowercase letters, digits and hyphens (MaterialCommunityIcons
+ * naming). Anchored so a stored value can never carry quotes, markup or a path.
  */
-export const FOLDER_ICON_GLYPHS: Readonly<Record<FolderIcon, string>> = {
-  folder: "folder-outline",
-  "folder-open": "folder-open-outline",
-  bookmark: "bookmark-outline",
-  archive: "archive-outline",
-  book: "book-outline",
-  code: "code-tags",
-  database: "database-outline",
-  image: "image-outline",
-  camera: "camera-outline",
-  film: "filmstrip",
-  coffee: "coffee-outline",
-  music: "music",
-  terrain: "terrain",
-  pin: "map-marker-outline",
-  star: "star-outline",
-  bulb: "lightbulb-outline",
-  link: "link-variant",
-  tray: "tray-full",
-};
+const GLYPH_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-/** True when `key` is one the picker offers. */
-export function isFolderIcon(key: string): key is FolderIcon {
-  return (FOLDER_ICONS as readonly string[]).includes(key);
+/** Longest accepted glyph name; the longest real one is far shorter. */
+export const FOLDER_ICON_MAX_LENGTH = 64;
+
+/** True when `value` has the shape of a glyph name (not that the font has it). */
+export function isFolderIconName(value: string): boolean {
+  return GLYPH_NAME_PATTERN.test(value);
 }
 
-/** null stays null (the default glyph); an unknown key is dropped to null too. */
-export function normalizeFolderIcon(key: string | null): FolderIcon | null {
-  if (key === null) {
+/**
+ * Normalize a value about to be stored: a well-shaped name is kept, anything else
+ * becomes null (the default glyph) instead of failing the write.
+ *
+ * Dropping rather than throwing is deliberate -- the caller is a picker tap, and a
+ * rejected icon must not lose the rest of the edit.
+ */
+export function normalizeFolderIcon(value: string | null): string | null {
+  if (value === null) {
     return null;
   }
-  return isFolderIcon(key) ? key : null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > FOLDER_ICON_MAX_LENGTH) {
+    return null;
+  }
+  return isFolderIconName(trimmed) ? trimmed : null;
 }

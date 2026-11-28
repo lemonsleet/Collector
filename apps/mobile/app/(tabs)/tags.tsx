@@ -1,12 +1,12 @@
-import type { TagSummary } from "../src/data/tagRepo";
-import { createTag, deleteTag, listTags, renameTag } from "../src/data/tagRepo";
+import type { TagSummary } from "../../src/data/tagRepo";
+import { createTag, deleteTag, listTags, renameTag } from "../../src/data/tagRepo";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { subscribeItemsChanged } from "../src/data/changeBus";
-import { t } from "../src/i18n/copy";
+import { subscribeItemsChanged } from "../../src/data/changeBus";
+import { t } from "../../src/i18n/copy";
 import {
   Button,
   EmptyState,
@@ -14,14 +14,14 @@ import {
   FolderNameDialog,
   IconButton,
   SkeletonCard,
-} from "../src/ui/components";
+} from "../../src/ui/components";
 import {
   error as hapticError,
   success as hapticSuccess,
   warning as hapticWarning,
-} from "../src/ui/haptics";
-import { layout } from "../src/ui/tokens";
-import { useToast } from "../src/ui/toast";
+} from "../../src/ui/haptics";
+import { layout } from "../../src/ui/tokens";
+import { useToast } from "../../src/ui/toast";
 
 type Dialog =
   | { readonly mode: "create" }

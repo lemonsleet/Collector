@@ -19,16 +19,16 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { subscribeItemsChanged } from "../src/data/changeBus";
-import { addItemsToFolders, createFolder } from "../src/data/folderRepo";
-import { listInvalidItemIds, search, type SearchResult } from "../src/data/itemRepo";
-import { t } from "../src/i18n/copy";
-import { readFeedLayout, writeFeedLayout, type FeedLayout } from "../src/platform/uiPrefs";
-import { useAiConfigStore } from "../src/state/aiStore";
-import { useFeedStore, type LoadMoreStatus } from "../src/state/feedStore";
-import { useFolderStore } from "../src/state/folderStore";
-import { useIsOffline } from "../src/state/network";
-import { usePlatformStore } from "../src/state/platformStore";
+import { subscribeItemsChanged } from "../../src/data/changeBus";
+import { addItemsToFolders, createFolder } from "../../src/data/folderRepo";
+import { listInvalidItemIds, search, type SearchResult } from "../../src/data/itemRepo";
+import { t } from "../../src/i18n/copy";
+import { readFeedLayout, writeFeedLayout, type FeedLayout } from "../../src/platform/uiPrefs";
+import { useAiConfigStore } from "../../src/state/aiStore";
+import { useFeedStore, type LoadMoreStatus } from "../../src/state/feedStore";
+import { useFolderStore } from "../../src/state/folderStore";
+import { useIsOffline } from "../../src/state/network";
+import { usePlatformStore } from "../../src/state/platformStore";
 import {
   EmptyState,
   ErrorState,
@@ -46,13 +46,13 @@ import {
   SearchInput,
   SkeletonCard,
   type EmptyAction,
-} from "../src/ui/components";
-import { folderNameErrorText } from "../src/ui/folderMessages";
+} from "../../src/ui/components";
+import { folderNameErrorText } from "../../src/ui/folderMessages";
 import {
   error as hapticError,
   selection as hapticSelection,
   success as hapticSuccess,
-} from "../src/ui/haptics";
+} from "../../src/ui/haptics";
 import {
   cardState,
   coverSource,
@@ -60,10 +60,10 @@ import {
   displayTitle,
   isLocalOnlyPlatform,
   platformLabel,
-} from "../src/ui/itemView";
-import { layout } from "../src/ui/tokens";
-import { useToast } from "../src/ui/toast";
-import { useColors } from "../src/ui/useColors";
+} from "../../src/ui/itemView";
+import { layout } from "../../src/ui/tokens";
+import { useToast } from "../../src/ui/toast";
+import { useColors } from "../../src/ui/useColors";
 
 /** PRD §7.4 / SCREENS P3: 180 ms debounce, no spinner while a query runs. */
 const SEARCH_DEBOUNCE_MS = 180;

@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { subscribeItemsChanged } from "../src/data/changeBus";
-import { exportBackup, type ExportProgress } from "../src/data/export";
+import { subscribeItemsChanged } from "../../src/data/changeBus";
+import { exportBackup, type ExportProgress } from "../../src/data/export";
 import {
   createFolder,
   deleteFolder,
@@ -14,26 +14,26 @@ import {
   moveFolder,
   renameFolder,
   type FolderTreeNode,
-} from "../src/data/folderRepo";
-import { countByArchiveState } from "../src/data/itemRepo";
-import { t } from "../src/i18n/copy";
+} from "../../src/data/folderRepo";
+import { countByArchiveState } from "../../src/data/itemRepo";
+import { t } from "../../src/i18n/copy";
 import {
   ActionSheet,
   Button,
   FolderNameDialog,
   IconButton,
   SkeletonCard,
-} from "../src/ui/components";
-import { folderNameErrorText } from "../src/ui/folderMessages";
+} from "../../src/ui/components";
+import { folderNameErrorText } from "../../src/ui/folderMessages";
 import {
   error as hapticError,
   selection as hapticSelection,
   success as hapticSuccess,
   warning as hapticWarning,
-} from "../src/ui/haptics";
-import { hitSlop, layout } from "../src/ui/tokens";
-import { useToast } from "../src/ui/toast";
-import { useColors } from "../src/ui/useColors";
+} from "../../src/ui/haptics";
+import { hitSlop, layout } from "../../src/ui/tokens";
+import { useToast } from "../../src/ui/toast";
+import { useColors } from "../../src/ui/useColors";
 
 /** Depth whose rows start expanded: two levels visible, everything deeper folded. */
 const DEFAULT_EXPANDED_DEPTH = 0;

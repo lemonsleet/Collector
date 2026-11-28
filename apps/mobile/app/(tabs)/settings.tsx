@@ -5,16 +5,16 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { enqueuePendingSummaries } from "../src/data/ingest";
-import { t, locale } from "../src/i18n/copy";
-import { writeSendToProvider } from "../src/platform/secureStore";
-import { useAiConfigStore } from "../src/state/aiStore";
-import { useThemeStore, type ThemeMode } from "../src/state/themeStore";
-import { IconButton, SectionHeader, SettingsRow } from "../src/ui/components";
-import { error, selection } from "../src/ui/haptics";
-import { layout } from "../src/ui/tokens";
-import { useToast } from "../src/ui/toast";
-import { useColors } from "../src/ui/useColors";
+import { enqueuePendingSummaries } from "../../src/data/ingest";
+import { t, locale } from "../../src/i18n/copy";
+import { writeSendToProvider } from "../../src/platform/secureStore";
+import { useAiConfigStore } from "../../src/state/aiStore";
+import { useThemeStore, type ThemeMode } from "../../src/state/themeStore";
+import { IconButton, SectionHeader, SettingsRow } from "../../src/ui/components";
+import { error, selection } from "../../src/ui/haptics";
+import { layout } from "../../src/ui/tokens";
+import { useToast } from "../../src/ui/toast";
+import { useColors } from "../../src/ui/useColors";
 
 /**
  * P6 settings, slimmed to four groups (REQUIREMENTS-V2 section 6).

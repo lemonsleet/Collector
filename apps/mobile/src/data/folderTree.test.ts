@@ -41,7 +41,7 @@ import {
   setFolderIcon,
   renameFolder,
 } from "./folderRepo";
-import { FOLDER_ICONS } from "./folderIconKeys";
+import { DEFAULT_FOLDER_ICON, isFolderIconName } from "./folderIconKeys";
 import { countVisible, listRecent } from "./itemRepo";
 
 let db: TestDatabase;
@@ -193,9 +193,15 @@ describe("folder icon", () => {
     expect((await getFolder(withIcon.id))?.icon).toBe("code");
   });
 
-  it("drops an unknown key instead of storing it", async () => {
-    const folder = await createFolder("Odd", null, "not-a-real-icon");
-    expect(folder.icon).toBeNull();
+  it("keeps any well-shaped glyph name and drops anything else", async () => {
+    // The domain is open on purpose: the picker offers the whole font, so the
+    // repository validates the SHAPE (a glyph-name string), not membership.
+    const kept = await createFolder("Odd", null, "not-a-real-icon");
+    expect(kept.icon).toBe("not-a-real-icon");
+
+    // A value that could not be a glyph name is dropped, not written.
+    const dropped = await createFolder("Odd 2", null, "bad name!");
+    expect(dropped.icon).toBeNull();
   });
 
   it("sets, changes and clears an icon", async () => {
@@ -223,8 +229,9 @@ describe("folder icon", () => {
 
     expect(tree[0]?.icon).toBe("code");
     expect(tree[0]?.children[0]?.icon).toBe("database");
-    // Every offered key must be one the picker can render.
-    expect(FOLDER_ICONS).toContain("terrain");
+    // A glyph name is the stored shape; anything else is dropped to the default.
+    expect(isFolderIconName("terrain")).toBe(true);
+    expect(DEFAULT_FOLDER_ICON).toBe("folder-outline");
   });
 });
 

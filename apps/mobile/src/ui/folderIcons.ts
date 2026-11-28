@@ -1,4 +1,4 @@
-import { FOLDER_ICON_GLYPHS, FOLDER_ICONS } from "../data/folderIconKeys";
+import { DEFAULT_FOLDER_ICON } from "../data/folderIconKeys";
 
 /**
  * Icon catalog for the category icon picker (v3 requirement: pick any icon, with
@@ -16,18 +16,32 @@ import { FOLDER_ICON_GLYPHS, FOLDER_ICONS } from "../data/folderIconKeys";
  */
 
 /**
- * The tab that opens first: the 18 keys a category realistically uses.
+ * The tab that opens first: the glyphs a category realistically uses.
  *
- * These are the `folders.icon` KEYS, not raw glyph names -- the picker shows them
- * first because they are the ones the data layer will accept, and choosing one of
- * them is guaranteed to survive `normalizeFolderIcon`.
+ * A curated 18 rather than the full font, because "choose an icon" is a decision
+ * people want to make in five seconds; the other tabs and the search exist for the
+ * times they want something specific.
  */
-export const COMMON_ICON_KEYS: readonly string[] = FOLDER_ICONS;
-
-/** The glyph each common key renders as; the picker draws these. */
-export const COMMON_ICONS: readonly string[] = FOLDER_ICONS.map(
-  (key) => FOLDER_ICON_GLYPHS[key],
-);
+export const COMMON_ICONS: readonly string[] = [
+  "folder-outline",
+  "folder-open-outline",
+  "bookmark-outline",
+  "archive-outline",
+  "book-outline",
+  "code-tags",
+  "database-outline",
+  "image-outline",
+  "camera-outline",
+  "filmstrip",
+  "coffee-outline",
+  "music",
+  "terrain",
+  "map-marker-outline",
+  "star-outline",
+  "lightbulb-outline",
+  "link-variant",
+  "tray-full",
+];
 
 export interface IconGroup {
   readonly id: string;
@@ -131,6 +145,11 @@ export function iconsForGroup(groupId: string): readonly string[] {
   }
   const out: string[] = [];
   for (const name of names) {
+    if (name.includes(DEFAULT_FOLDER_ICON)) {
+      // The default glyph is not an interesting choice; it is what the row shows
+      // before the user picks anything, so it never appears in a browse tab.
+      continue;
+    }
     if (group.keywords.some((keyword) => name.includes(keyword))) {
       out.push(name);
       if (out.length >= group.limit) {

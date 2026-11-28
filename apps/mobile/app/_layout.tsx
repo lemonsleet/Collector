@@ -80,17 +80,13 @@ function RootStack() {
           contentStyle: { backgroundColor: colors.canvas },
         }}
       >
-        <Stack.Screen name="index" />
+        {/* The four primary destinations. `(tabs)` is a group, so its name never
+            appears in a URL: `/` is the feed, `/categories` the tree. */}
+        <Stack.Screen name="(tabs)" />
+        {/* Second-level pages: they push over the tab bar, which is why the
+            detail screen can own a full-bleed cover. */}
         <Stack.Screen name="item/[id]" />
         <Stack.Screen name="item/[id]/edit" />
-        <Stack.Screen name="categories" />
-        <Stack.Screen name="archive" />
-        <Stack.Screen name="tags" />
-        <Stack.Screen name="tags/[id]" />
-        <Stack.Screen name="folders" />
-        <Stack.Screen name="folders/[id]" />
-        <Stack.Screen name="settings" />
-        <Stack.Screen name="settings/ai" />
         <Stack.Screen
           name="save"
           options={{
