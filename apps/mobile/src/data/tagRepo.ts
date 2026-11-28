@@ -188,6 +188,54 @@ export async function listTagsForItem(itemId: string): Promise<TagSummary[]> {
 }
 
 /**
+ * Confirmed tags for many items in one read, grouped by item id.
+ *
+ * The Feed shows a tag row on every card (v3 requirement: the list meta line
+ * carries the item's tags). Calling listTagsForItem() per card would be an N+1
+ * over a page of 50, so this does one query with an IN list and groups in
+ * memory. An item with no confirmed tag is simply absent from the map -- callers
+ * read a missing key as "no tags", never as "not loaded yet".
+ *
+ * The chunking exists because SQLite caps a statement at SQLITE_MAX_VARIABLE_NUMBER
+ * (32766 on 3.32+, but 999 on older builds); a 50-item page never reaches it, yet
+ * a caller passing a whole export window would.
+ */
+export async function listTagsForItems(
+  itemIds: readonly string[],
+): Promise<Map<string, TagSummary[]>> {
+  const grouped = new Map<string, TagSummary[]>();
+  const unique = [...new Set(itemIds.filter((id) => id.length > 0))];
+  if (unique.length === 0) {
+    return grouped;
+  }
+
+  const db = await getDatabase();
+  const CHUNK = 400;
+  for (let start = 0; start < unique.length; start += CHUNK) {
+    const chunk = unique.slice(start, start + CHUNK);
+    const placeholders = chunk.map(() => "?").join(", ");
+    const rows = await db.getAllAsync<TagRow & { item_id: string }>(
+      "SELECT own.item_id AS item_id, t.id, t.name, t.kind, 0 AS item_count " +
+        "FROM item_tags own JOIN tags t ON t.id = own.tag_id " +
+        "WHERE own.confirmed = 1 AND own.item_id IN (" +
+        placeholders +
+        ") ORDER BY t.name COLLATE NOCASE ASC;",
+      ...chunk,
+    );
+    for (const row of rows) {
+      const bucket = grouped.get(row.item_id);
+      const tag = { id: row.id, name: row.name, kind: row.kind as TagKind, itemCount: 0 };
+      if (bucket === undefined) {
+        grouped.set(row.item_id, [tag]);
+      } else {
+        bucket.push(tag);
+      }
+    }
+  }
+  return grouped;
+}
+
+/**
  * Replace the confirmed tag set of one item.
  *
  * One transaction, and the two sides are deliberately asymmetric:

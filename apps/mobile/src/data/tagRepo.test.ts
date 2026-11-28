@@ -32,6 +32,7 @@ import {
   listItemsByTagPage,
   listTags,
   listTagsForItem,
+  listTagsForItems,
   normalizeTagName,
   renameTag,
   setItemTags,
@@ -186,6 +187,44 @@ describe("listTags", () => {
     const created = await createTag("React");
     expect((await listTags()).map((tag) => [tag.name, tag.itemCount])).toEqual([["React", 0]]);
     expect((await getTag(created.id))?.name).toBe("React");
+  });
+});
+
+describe("listTagsForItems", () => {
+  it("groups confirmed tags per item in one read and omits untagged items", async () => {
+    insertItem(db, "item-a");
+    insertItem(db, "item-b");
+    insertItem(db, "item-c");
+
+    const react = await createTag("React");
+    const vue = await createTag("Vue");
+    await setItemTags("item-a", [react.id, vue.id]);
+    await setItemTags("item-b", [vue.id]);
+
+    const grouped = await listTagsForItems(["item-a", "item-b", "item-c"]);
+
+    expect([...grouped.keys()].sort()).toEqual(["item-a", "item-b"]);
+    // Sorted by name within one item, same order as listTagsForItem().
+    expect(grouped.get("item-a")?.map((tag) => tag.name)).toEqual(["React", "Vue"]);
+    expect(grouped.get("item-b")?.map((tag) => tag.name)).toEqual(["Vue"]);
+    // A missing key means "no tags", never "not loaded".
+    expect(grouped.get("item-c")).toBeUndefined();
+  });
+
+  it("never returns an unconfirmed proposal", async () => {
+    insertItem(db, "item-a");
+    await saveProposedTags("item-a", ["\u6e38\u620f"]);
+    expect((await listTagsForItems(["item-a"])).size).toBe(0);
+  });
+
+  it("returns an empty map for no ids and ignores duplicates", async () => {
+    insertItem(db, "item-a");
+    const react = await createTag("React");
+    await setItemTags("item-a", [react.id]);
+
+    expect((await listTagsForItems([])).size).toBe(0);
+    const grouped = await listTagsForItems(["item-a", "item-a"]);
+    expect(grouped.get("item-a")?.map((tag) => tag.name)).toEqual(["React"]);
   });
 });
 

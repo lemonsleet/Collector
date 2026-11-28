@@ -274,6 +274,70 @@ export async function listFolderTree(): Promise<FolderTreeNode[]> {
 }
 
 /**
+ * Categories matching `query`, keeping every ancestor so a hit still shows where
+ * it lives (v3 requirement: the categories page has a search field).
+ *
+ * A plain filter would leave "SQLite" floating with no parent, and the user could
+ * not tell which branch it belongs to. So a node is kept when it matches OR when
+ * any descendant matches; the kept ancestors come back with their `children`
+ * pruned to the matching branches only.
+ *
+ * Matching is case-insensitive on the name, the same comparison the
+ * sibling-uniqueness rule uses; an empty query returns the input tree untouched.
+ */
+export function filterFolderTree(tree: readonly FolderTreeNode[], query: string): FolderTreeNode[] {
+  const needle = query.trim().toLowerCase();
+  if (needle.length === 0) {
+    return tree as FolderTreeNode[];
+  }
+
+  const walk = (nodes: readonly FolderTreeNode[]): FolderTreeNode[] => {
+    const kept: FolderTreeNode[] = [];
+    for (const node of nodes) {
+      if (node.name.toLowerCase().includes(needle)) {
+        // A node that matches keeps its whole subtree: the user found the branch
+        // and is about to walk into it, so hiding its children would make the
+        // result useless one tap later.
+        kept.push(node);
+        continue;
+      }
+      const children = walk(node.children);
+      if (children.length > 0) {
+        kept.push({ ...node, children });
+      }
+    }
+    return kept;
+  };
+
+  return walk(tree);
+}
+
+/**
+ * The full path of every match, in tree order ("Tech / Databases / SQLite").
+ *
+ * The search result needs to say where a match lives, not just its name, and the
+ * depth must not depend on how many levels happened to be expanded.
+ */
+export function matchingFolderPaths(tree: readonly FolderTreeNode[], query: string): string[] {
+  const needle = query.trim().toLowerCase();
+  if (needle.length === 0) {
+    return [];
+  }
+  const paths: string[] = [];
+  const walk = (nodes: readonly FolderTreeNode[], prefix: readonly string[]): void => {
+    for (const node of nodes) {
+      const path = [...prefix, node.name];
+      if (node.name.toLowerCase().includes(needle)) {
+        paths.push(path.join(" / "));
+      }
+      walk(node.children, path);
+    }
+  };
+  walk(tree, []);
+  return paths;
+}
+
+/**
  * Create one category. The name is trimmed, capped at 40 code points and must be
  * unique among its siblings (case-insensitive); each rejection throws
  * FolderNameError with a code. `parentId` must name an existing category.

@@ -29,6 +29,7 @@ import {
   addItemsToFolder,
   createFolder,
   deleteFolder,
+  filterFolderTree,
   FolderNameError,
   FolderTreeError,
   getFolder,
@@ -37,6 +38,7 @@ import {
   listFolders,
   listItemsInFolder,
   listItemsInFolderPage,
+  matchingFolderPaths,
   moveFolder,
   renameFolder,
 } from "./folderRepo";
@@ -178,6 +180,65 @@ describe("createFolder with a parent", () => {
     await expect(renameFolder(sibling.id, "参考")).rejects.toMatchObject({ code: "duplicate" });
     // ...while renaming a category in another branch to that name is fine.
     await expect(renameFolder(other.id, "参考")).resolves.toBeUndefined();
+  });
+});
+
+describe("filterFolderTree", () => {
+  it("keeps ancestors of a match and prunes branches that do not match", async () => {
+    const tech = await createFolder("Tech");
+    const db_ = await createFolder("Databases", tech.id);
+    const sqlite = await createFolder("SQLite", db_.id);
+    const reading = await createFolder("Reading");
+    await createFolder("Fiction", reading.id);
+
+    const tree = await listFolderTree();
+
+    const hit = filterFolderTree(tree, "sqlite");
+    expect(hit.map((node) => node.name)).toEqual(["Tech"]);
+    expect(hit[0]?.children.map((node) => node.name)).toEqual(["Databases"]);
+    expect(hit[0]?.children[0]?.children.map((node) => node.name)).toEqual(["SQLite"]);
+    expect(hit[0]?.children[0]?.children[0]?.id).toBe(sqlite.id);
+
+    // "Reading" and its child are gone: nothing below them matched.
+    expect(hit.map((node) => node.name)).not.toContain("Reading");
+  });
+
+  it("returns the whole tree for an empty query and nothing for a miss", async () => {
+    const tech = await createFolder("Tech");
+    await createFolder("Databases", tech.id);
+    const tree = await listFolderTree();
+
+    expect(filterFolderTree(tree, "   ")).toBe(tree);
+    expect(filterFolderTree(tree, "zzz")).toEqual([]);
+  });
+
+  it("matches case-insensitively and keeps a parent that itself matches", async () => {
+    const tech = await createFolder("Tech");
+    await createFolder("Databases", tech.id);
+    const tree = await listFolderTree();
+
+    const hit = filterFolderTree(tree, "TECH");
+    expect(hit.map((node) => node.name)).toEqual(["Tech"]);
+    // A parent match keeps all of its children: the user is looking at the branch.
+    expect(hit[0]?.children.map((node) => node.name)).toEqual(["Databases"]);
+  });
+});
+
+describe("matchingFolderPaths", () => {
+  it("reports the full path of each match regardless of expansion", async () => {
+    const tech = await createFolder("Tech");
+    const databases = await createFolder("Databases", tech.id);
+    await createFolder("SQLite", databases.id);
+    const reading = await createFolder("Reading");
+    await createFolder("SQL notes", reading.id);
+
+    const tree = await listFolderTree();
+
+    expect(matchingFolderPaths(tree, "sql")).toEqual([
+      "Tech / Databases / SQLite",
+      "Reading / SQL notes",
+    ]);
+    expect(matchingFolderPaths(tree, "")).toEqual([]);
   });
 });
 
