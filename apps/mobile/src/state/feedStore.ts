@@ -50,6 +50,8 @@ interface FeedState {
    * a separate route: 归档 is reached from Categories and rendered by the feed.
    */
   readonly archived: boolean;
+  /** Confirmed-tag axis: one tag id, read through item_tags (see tagRepo). */
+  readonly tagId: string | null;
   /**
    * Cursor for the next page ("savedAt:id" of the last loaded row), or null when
    * the collection ends inside the current window. Null is what the footer reads
@@ -76,6 +78,7 @@ interface FeedState {
   setPlatform: (platform: Platform | null) => Promise<void>;
   setFolder: (folderId: string | null) => Promise<void>;
   setArchived: (archived: boolean) => Promise<void>;
+  setTag: (tagId: string | null) => Promise<void>;
   clearFilters: () => Promise<void>;
 }
 
@@ -97,6 +100,7 @@ export const useFeedStore = create<FeedState>((set, get) => ({
   platform: null,
   folderId: null,
   archived: false,
+  tagId: null,
   nextCursor: null,
   loadMoreStatus: "idle",
   invalidIds: EMPTY_INVALID,
@@ -109,8 +113,8 @@ export const useFeedStore = create<FeedState>((set, get) => ({
       set({ status: "loading", error: null });
     }
     try {
-      const { platform, folderId, archived, items } = get();
-      const filter = { platform, folderId, archived };
+      const { platform, folderId, archived, tagId, items } = get();
+      const filter = { platform, folderId, archived, tagId };
       // A re-read keeps the window the user already scrolled through: coming
       // back from a detail page, or a write arriving from another route, must
       // not yank the list back to 50 rows. Only a filter change resets paging.
@@ -170,11 +174,11 @@ export const useFeedStore = create<FeedState>((set, get) => ({
     const generation = loadGeneration;
     set({ loadMoreStatus: "loading" });
     try {
-      const { platform, folderId, archived, items } = get();
+      const { platform, folderId, archived, tagId, items } = get();
       const page = await listFeedPage({
         limit: FEED_PAGE_SIZE,
         cursor: nextCursor,
-        filter: { platform, folderId, archived },
+        filter: { platform, folderId, archived, tagId },
       });
       const invalidIds = await listInvalidItemIds(page.items.map((item) => item.id));
       if (generation !== loadGeneration) {
@@ -234,13 +238,35 @@ export const useFeedStore = create<FeedState>((set, get) => ({
     await get().load({ silent: true, reset: true });
   },
 
+  async setTag(tagId) {
+    if (get().tagId === tagId) {
+      return;
+    }
+    // A tag view is a collection view: opening a tag must not silently show the
+    // archived subset (or a leftover folder filter) as well.
+    set({
+      tagId,
+      folderId: null,
+      archived: false,
+      nextCursor: null,
+      loadMoreStatus: "loading",
+    });
+    await get().load({ silent: true, reset: true });
+  },
+
   async clearFilters() {
-    if (get().platform === null && get().folderId === null && !get().archived) {
+    if (
+      get().platform === null &&
+      get().folderId === null &&
+      get().tagId === null &&
+      !get().archived
+    ) {
       return;
     }
     set({
       platform: null,
       folderId: null,
+      tagId: null,
       archived: false,
       nextCursor: null,
       loadMoreStatus: "loading",

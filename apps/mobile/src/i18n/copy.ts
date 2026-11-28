@@ -27,7 +27,20 @@ function pad2(value: number): string {
 }
 
 /** Short month names for the en date format; not part of the Copy type. */
-const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"] as const;
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
 
 const en = {
   common: {
@@ -82,16 +95,18 @@ const en = {
     searchRecent: (n: number) => String(n) + " latest",
     shortQueryHint: "Short words match titles, summaries and notes only",
     pendingLeft: (n: number) => String(n) + " more not organized yet",
-    pendingSearchHint: (n: number) => String(n) + " items are not organized yet, so their summaries are not searchable",
+    pendingSearchHint: (n: number) =>
+      String(n) + " items are not organized yet, so their summaries are not searchable",
     noResultsFor: (q: string) => "No results for " + q,
     tryShorter: "Try a shorter word",
     viewRecent: (n: number) => "See the latest " + String(n),
-tagsA11y: (joined: string) => "Tags: " + joined,
+    tagsA11y: (joined: string) => "Tags: " + joined,
     moreTags: (n: number) => "+" + String(n),
     emptyTitle: "Nothing saved yet",
     emptyDescription: "Share from Bilibili / YouTube and pick Collector",
     shareHelpLabel: "Not in the share sheet?",
-    shareHelpBody: "Share from Bilibili / YouTube / Chrome and pick Collector.\nSwipe the share sheet to reach its other pages.\nYou can also tap + at the bottom right and paste the link.",
+    shareHelpBody:
+      "Share from Bilibili / YouTube / Chrome and pick Collector.\nSwipe the share sheet to reach its other pages.\nYou can also tap + at the bottom right and paste the link.",
     loadingA11y: "Loading",
     searching: "Searching",
     cancelSearchA11y: "Cancel search",
@@ -305,8 +320,10 @@ tagsA11y: (joined: string) => "Tags: " + joined,
     aboutSection: "About",
     privacyTitle: "Privacy",
     privacyBodyLocal: "Your items, summaries and notes stay on this phone; nothing is uploaded.",
-    privacyBodyAi: "With AI set up, new items send their title and description to your provider for a summary; you can turn that off above at any time.",
-    privacyBodyKey: "The key lives only in this phone's secure storage; it is never in a backup and never shown on any screen.",
+    privacyBodyAi:
+      "With AI set up, new items send their title and description to your provider for a summary; you can turn that off above at any time.",
+    privacyBodyKey:
+      "The key lives only in this phone's secure storage; it is never in a backup and never shown on any screen.",
     shareTitle: "No Collector in the share sheet?",
     shareBodyOpen: "Tap Share in Bilibili / YouTube / Chrome and pick Collector.",
     shareBodySwipe: "Swipe the system share sheet to see more apps.",
@@ -401,8 +418,12 @@ tagsA11y: (joined: string) => "Tags: " + joined,
     deleteAction: "Delete",
     deleteTitle: "Delete category",
     deleteBody: (name: string, count?: number) =>
-      "Delete \u201c" + name + "\u201d? " +
-      (count === undefined ? "You can undo within 5 seconds." : "The " + String(count) + " items inside will not be deleted."),
+      "Delete \u201c" +
+      name +
+      "\u201d? " +
+      (count === undefined
+        ? "You can undo within 5 seconds."
+        : "The " + String(count) + " items inside will not be deleted."),
     deleteHint: "Only the category goes away; its items become uncategorized.",
     deleted: "Deleted",
     deleteFailed: "Could not delete it",
@@ -435,8 +456,9 @@ tagsA11y: (joined: string) => "Tags: " + joined,
     loadFailed: "Could not load tags",
     count: (n: number) => String(n) + " items",
     rowHint: "Tap to see the items with this tag",
-    rowA11y: (name: string, count: number) =>
-      name + ", " + String(count) + " items",
+    searchPlaceholder: "Search tags",
+    noMatch: (q: string) => "No tags match " + q,
+    rowA11y: (name: string, count: number) => name + ", " + String(count) + " items",
     nameErrorEmpty: "The name cannot be empty",
     nameErrorTooLong: "That name is too long",
     nameErrorDuplicate: "A tag with that name already exists",
@@ -499,10 +521,10 @@ tagsA11y: (joined: string) => "Tags: " + joined,
     noResults: (q: string) => "No icons match " + q,
     common: "Common",
     all: "All",
-    savedHint: "The icon is saved with the category, so it follows the folder everywhere it appears.",
+    savedHint:
+      "The icon is saved with the category, so it follows the folder everywhere it appears.",
     reset: "Use the default icon",
   },
-
 };
 
 export type Copy = typeof en;
@@ -574,7 +596,8 @@ const zh: Copy = {
     emptyTitle: "还没有收藏",
     emptyDescription: "在 B站 / YouTube 点分享，选 Collector",
     shareHelpLabel: "分享面板里没有？",
-    shareHelpBody: "在 B站 / YouTube / Chrome 里点分享，找到 Collector。\n系统分享面板可以左右滑动换页。\n也可以点右下角 + 直接粘贴链接。",
+    shareHelpBody:
+      "在 B站 / YouTube / Chrome 里点分享，找到 Collector。\n系统分享面板可以左右滑动换页。\n也可以点右下角 + 直接粘贴链接。",
     loadingA11y: "正在加载",
     searching: "正在搜索",
     cancelSearchA11y: "取消搜索",
@@ -788,7 +811,8 @@ const zh: Copy = {
     aboutSection: "关于",
     privacyTitle: "隐私说明",
     privacyBodyLocal: "收藏、摘要和备注只保存在这台手机上，不上传服务器。",
-    privacyBodyAi: "配置 AI 后，新收藏的标题与简介会发送给你的 AI 服务商来生成摘要；随时可以在上面关掉。",
+    privacyBodyAi:
+      "配置 AI 后，新收藏的标题与简介会发送给你的 AI 服务商来生成摘要；随时可以在上面关掉。",
     privacyBodyKey: "Key 只保存在这台手机的安全存储里，不会写进备份，也不会显示在任何页面。",
     shareTitle: "分享面板里没有 Collector？",
     shareBodyOpen: "在 B站 / YouTube / Chrome 里点分享，找到 Collector。",
@@ -884,8 +908,12 @@ const zh: Copy = {
     deleteAction: "删除",
     deleteTitle: "删除分类",
     deleteBody: (name: string, count?: number) =>
-      "删除「" + name + "」？" +
-      (count === undefined ? "删除后 5 秒内可以撤销。" : "里面的 " + String(count) + " 条内容不会被删除。"),
+      "删除「" +
+      name +
+      "」？" +
+      (count === undefined
+        ? "删除后 5 秒内可以撤销。"
+        : "里面的 " + String(count) + " 条内容不会被删除。"),
     deleteHint: "只会删掉这个分类本身，内容会回到未分类。",
     deleted: "已删除",
     deleteFailed: "删除没成功",
@@ -918,8 +946,9 @@ const zh: Copy = {
     loadFailed: "标签读取失败",
     count: (n: number) => String(n) + " 条",
     rowHint: "点击查看这个标签下的内容",
-    rowA11y: (name: string, count: number) =>
-      name + "，" + String(count) + " 条",
+    searchPlaceholder: "搜索标签",
+    noMatch: (q: string) => "没有匹配 " + q + " 的标签",
+    rowA11y: (name: string, count: number) => name + "，" + String(count) + " 条",
     nameErrorEmpty: "名字不能为空",
     nameErrorTooLong: "名字太长了",
     nameErrorDuplicate: "已经有同名标签",
@@ -985,7 +1014,6 @@ const zh: Copy = {
     savedHint: "图标随分类保存，在所有出现该分类的地方都会显示。",
     reset: "恢复默认图标",
   },
-
 };
 
 export const copy: Record<Locale, Copy> = { zh, en };

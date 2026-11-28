@@ -1,14 +1,15 @@
 import type { TagSummary } from "../../src/data/tagRepo";
 import { createTag, deleteTag, listTags, renameTag } from "../../src/data/tagRepo";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../../src/data/changeBus";
 import { t } from "../../src/i18n/copy";
+import { useFeedStore } from "../../src/state/feedStore";
 import {
-  Button,
   EmptyState,
   ErrorState,
   FolderNameDialog,
@@ -17,16 +18,16 @@ import {
 } from "../../src/ui/components";
 import {
   error as hapticError,
+  selection as hapticSelection,
   success as hapticSuccess,
   warning as hapticWarning,
 } from "../../src/ui/haptics";
 import { layout } from "../../src/ui/tokens";
 import { useToast } from "../../src/ui/toast";
+import { useColors } from "../../src/ui/useColors";
 
 type Dialog =
-  | { readonly mode: "create" }
-  | { readonly mode: "rename"; readonly tag: TagSummary }
-  | null;
+  { readonly mode: "create" } | { readonly mode: "rename"; readonly tag: TagSummary } | null;
 
 /**
  * P5 tags (REQUIREMENTS-V2 section 6, decision 5: tags are user-created).
@@ -41,12 +42,16 @@ type Dialog =
 export default function TagsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const colors = useColors();
   const { show } = useToast();
+  const setTag = useFeedStore((state) => state.setTag);
 
   const [tags, setTags] = useState<TagSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
+  /** Filter text; the list is short enough to filter in memory. */
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -66,14 +71,6 @@ export default function TagsScreen() {
   );
 
   useEffect(() => subscribeItemsChanged(() => void load()), [load]);
-
-  const goBack = (): void => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/categories");
-    }
-  };
 
   const onCreate = async (name: string): Promise<string | null> => {
     try {
@@ -141,17 +138,41 @@ export default function TagsScreen() {
     ]);
   };
 
+  /**
+   * Opening a tag shows its items in the feed, filtered by that tag, instead of
+   * pushing a second list screen: the tag route was removed, and the feed already
+   * renders exactly this (same cards, same paging, same empty states).
+   */
+  const openTag = (tag: TagSummary): void => {
+    hapticSelection();
+    void setTag(tag.id);
+    router.navigate("/");
+  };
+
   const showSkeleton = loading && tags.length === 0;
   const showError = loadError !== null && tags.length === 0;
+  /**
+   * Case-insensitive substring filter, applied to the already-sorted list.
+   *
+   * Deliberately NOT re-sorted by match quality: listTags() orders by usage, and
+   * reordering on every keystroke would make rows jump under the finger.
+   */
+  const visibleTags =
+    query.trim().length === 0
+      ? tags
+      : tags.filter((tag) => tag.name.toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
-      <View className="h-14 flex-row items-center px-2">
-        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
-        <Text className="text-heading text-ink" accessibilityRole="header">
+      {/*
+        Tab root, so no back button. Title + a create button; the search field
+        sits under it and stays open (a tag list is a pure list, nothing else
+        needs the vertical space).
+      */}
+      <View className="flex-row items-center px-4" style={{ height: layout.headerHeight }}>
+        <Text className="flex-1 text-title text-ink" accessibilityRole="header">
           {t.tags.title}
         </Text>
-        <View className="flex-1" />
         <IconButton
           icon="add"
           label={t.tags.newAction}
@@ -198,42 +219,71 @@ export default function TagsScreen() {
             paddingBottom: 32 + insets.bottom,
           }}
         >
-          <View className="overflow-hidden rounded-xl border border-line">
-            {tags.map((tag, index) => (
+          <View className="mb-3 h-11 flex-row items-center rounded-lg bg-sunken px-3">
+            <Ionicons name="search" size={20} color={colors.inkSubtle} accessible={false} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t.tags.searchPlaceholder}
+              placeholderTextColor={colors.inkSubtle}
+              className="ml-2 flex-1 text-body text-ink"
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              accessibilityLabel={t.tags.searchPlaceholder}
+            />
+            {query.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.feed.clearSearchA11y}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={() => setQuery("")}
+              >
+                <Ionicons name="close-circle" size={20} color={colors.inkSubtle} />
+              </Pressable>
+            ) : null}
+          </View>
+
+          {/*
+            No dot next to the name (v3 requirement): the dot was a selection
+            marker in the old design, and a row that always has a dot reads as a
+            bullet list. The trailing chevron carries "this opens something"
+            instead, matching the category rows.
+          */}
+          <View className="overflow-hidden rounded-xl bg-surface">
+            {visibleTags.map((tag) => (
               <Pressable
                 key={tag.id}
                 accessibilityRole="button"
                 accessibilityLabel={t.tags.rowA11y(tag.name, tag.itemCount)}
                 accessibilityHint={t.tags.rowHint}
-                onPress={() =>
-                  router.push({ pathname: "/tags/[id]", params: { id: tag.id } })
-                }
+                onPress={() => openTag(tag)}
                 onLongPress={() => showRowActions(tag)}
-                className={
-                  "min-h-14 flex-row items-center bg-surface px-4 active:bg-sunken " +
-                  (index < tags.length - 1 ? "border-b border-line " : "")
-                }
+                className="min-h-14 flex-row items-center px-4 active:bg-sunken"
               >
                 <Text className="flex-1 text-label text-ink" numberOfLines={1}>
                   {tag.name}
                 </Text>
-                <Text className="ml-2 text-label text-ink-muted">
+                <Text className="ml-2 text-meta text-ink-subtle">
                   {t.tags.count(tag.itemCount)}
                 </Text>
+                <Ionicons
+                  name="chevron-forward"
+                  size={18}
+                  color={colors.inkSubtle}
+                  style={{ marginLeft: 8 }}
+                />
               </Pressable>
             ))}
           </View>
 
-          <Text className="mt-2 text-meta text-ink-subtle">{t.tags.rowHint}</Text>
-
-          <View className="mt-6">
-            <Button
-              label={t.tags.newAction}
-              variant="secondary"
-              block
-              onPress={() => setDialog({ mode: "create" })}
-            />
-          </View>
+          {visibleTags.length === 0 ? (
+            <Text className="mt-6 text-center text-body text-ink-muted">
+              {t.tags.noMatch(query)}
+            </Text>
+          ) : (
+            <Text className="mt-2 text-meta text-ink-subtle">{t.tags.rowHint}</Text>
+          )}
         </ScrollView>
       )}
 
