@@ -1,10 +1,4 @@
-import {
-  buildSearchQuery,
-  buildSnippet,
-  type Item,
-  type Platform,
-  type Snippet,
-} from "@collector/core";
+import { buildSearchQuery, buildSnippet, type Item, type Snippet } from "@collector/core";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -23,12 +17,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../../src/data/changeBus";
 import { addItemsToFolders, createFolder } from "../../src/data/folderRepo";
-import { listInvalidItemIds, search, type SearchResult } from "../../src/data/itemRepo";
+import {
+  favoriteItem,
+  listInvalidItemIds,
+  search,
+  type SearchResult,
+  unfavoriteItem,
+} from "../../src/data/itemRepo";
 import { archiveItem, unarchiveItem } from "../../src/data/itemRepo";
 import { listTagsForItems } from "../../src/data/tagRepo";
 import { t } from "../../src/i18n/copy";
 import { readFeedLayout, writeFeedLayout, type FeedLayout } from "../../src/platform/uiPrefs";
-import { useAiConfigStore } from "../../src/state/aiStore";
 import { useFeedStore, type LoadMoreStatus } from "../../src/state/feedStore";
 import { useFolderStore } from "../../src/state/folderStore";
 import { useIsOffline } from "../../src/state/network";
@@ -62,7 +61,6 @@ import {
   coverSource,
   displayDomain,
   displayTitle,
-  isLocalOnlyPlatform,
   platformLabel,
 } from "../../src/ui/itemView";
 import { relativeTime } from "../../src/ui/format";
@@ -155,8 +153,6 @@ export default function FeedScreen() {
 
   // P6 is behind the gear; the "配置 AI" affordance only appears when AI is
   // known to be unconfigured (null = still reading, so no flicker).
-  const aiConfigured = useAiConfigStore((state) => state.configured);
-  const refreshAiConfig = useAiConfigStore((state) => state.refresh);
 
   const [jobsExpanded, setJobsExpanded] = useState(false);
 
@@ -239,6 +235,37 @@ export default function FeedScreen() {
   }, [items, tagsByItem]);
 
   /**
+   * Toggle the star (schema v5).
+   *
+   * Optimistic is deliberately NOT used: the write is a local UPDATE (sub-ms) and
+   * the change bus re-reads the list immediately, so a flicker of the wrong state
+   * would cost more than the wait. Failures surface as a toast with retry.
+   */
+  const toggleFavorite = useCallback(
+    async (item: Item): Promise<void> => {
+      const starred = item.favoritedAt !== null;
+      try {
+        if (starred) {
+          await unfavoriteItem(item.id);
+        } else {
+          await favoriteItem(item.id);
+        }
+        hapticSelection();
+        await load({ silent: true });
+      } catch {
+        hapticError();
+        show({
+          kind: "failed",
+          text: starred ? t.menu.unfavoriteFailed : t.menu.favoriteFailed,
+          actionLabel: t.common.retry,
+          onAction: () => void toggleFavorite(item),
+        });
+      }
+    },
+    [load, show],
+  );
+
+  /**
    * One row of the quick-action sheet, resolved for the item under it.
    *
    * No delete row by design (owner decision 2026-11-28): deleting lives at the
@@ -249,6 +276,14 @@ export default function FeedScreen() {
       const archived = item.archivedAt !== null;
       const tags = tagsByItem.get(item.id) ?? [];
       return [
+        {
+          id: "favorite",
+          label: item.favoritedAt !== null ? t.menu.unfavorite : t.menu.favorite,
+          icon: item.favoritedAt !== null ? "star" : "star-outline",
+          onPress: () => {
+            void toggleFavorite(item);
+          },
+        },
         {
           id: "archive-toggle",
           label: archived ? t.menu.save : t.menu.unsave,
@@ -313,9 +348,8 @@ export default function FeedScreen() {
   // and so a category created on the manage page shows up in the chips.
   useFocusEffect(
     useCallback(() => {
-      void refreshAiConfig();
       void refreshFolders();
-    }, [refreshAiConfig, refreshFolders]),
+    }, [refreshFolders]),
   );
 
   // A category deleted elsewhere must not leave the feed filtered by an id that
@@ -401,20 +435,12 @@ export default function FeedScreen() {
     void clearFilters();
   };
 
-  /**
-   * "Configure AI" now points at Settings, not a dedicated AI page: the provider
-   * and key UI was removed (AI is integrated by default, v3 decision 4) and the
-   * single 自动整理 switch lives in Settings.
+  /*
+   * The card no longer carries a "配置 AI" link: the owner's spec for this card is
+   * exactly two rows (title; source + date, then actions), and a third inline
+   * action broke it. Auto-organize is a Settings switch, and the detail page states
+   * why an item has no summary, so nothing is unreachable -- it is one tap deeper.
    */
-  const configureAi = useCallback((): void => {
-    router.push("/settings");
-  }, [router]);
-  // Images and notes never get an AI summary (PRD §6.4 P4), so they must not
-  // advertise one. Local-only kinds are the one capability rule the registry does
-  // not carry as a column, so it lives in itemView instead of here.
-  const onConfigureAi = aiConfigured === false ? configureAi : undefined;
-  const aiActionFor = (platformId: Platform) =>
-    isLocalOnlyPlatform(platformId) ? undefined : onConfigureAi;
 
   // Debounce keystrokes; the previous batch of results stays on screen until
   // the new one replaces it (no spinner, no empty flash).
@@ -702,12 +728,12 @@ export default function FeedScreen() {
             title={displayTitle(item)}
             domain={displayDomain(item)}
             coverUrl={coverSource(item)}
-            summary={item.summary}
             platform={item.platform}
             savedAt={item.savedAt}
-            tags={tagsByItem.get(item.id)}
+            favorited={selecting ? undefined : item.favoritedAt !== null}
             invalid={invalidIds.has(item.id)}
             selected={selecting ? selectedIds.includes(item.id) : undefined}
+            onToggleFavorite={selecting ? undefined : () => void toggleFavorite(item)}
             onMore={selecting ? undefined : () => setMenuFor(item)}
             onPress={() =>
               selecting
@@ -769,12 +795,11 @@ export default function FeedScreen() {
                 title={displayTitle(item)}
                 domain={displayDomain(item)}
                 coverUrl={coverSource(item)}
-                summary={item.summary}
                 platform={item.platform}
                 savedAt={item.savedAt}
-                tags={tagsByItem.get(item.id)}
+                favorited={selecting ? undefined : item.favoritedAt !== null}
                 invalid={invalidIds.has(item.id)}
-                onConfigureAi={selecting ? undefined : aiActionFor(item.platform)}
+                onToggleFavorite={selecting ? undefined : () => void toggleFavorite(item)}
                 onMore={selecting ? undefined : () => setMenuFor(item)}
                 onPress={() =>
                   selecting
@@ -796,13 +821,12 @@ export default function FeedScreen() {
       title={displayTitle(result.item)}
       domain={displayDomain(result.item)}
       coverUrl={coverSource(result.item)}
-      summary={result.item.summary}
       snippet={result.matchedField === "title" ? null : snippetWindow(result, highlightQuery)}
       platform={result.item.platform}
       savedAt={result.item.savedAt}
-      tags={tagsByItem.get(result.item.id)}
+      favorited={result.item.favoritedAt !== null}
       invalid={searchInvalidIds.has(result.item.id)}
-      onConfigureAi={aiActionFor(result.item.platform)}
+      onToggleFavorite={() => void toggleFavorite(result.item)}
       onMore={() => setMenuFor(result.item)}
       onPress={() => router.push({ pathname: "/item/[id]", params: { id: result.item.id } })}
     />
@@ -839,12 +863,11 @@ export default function FeedScreen() {
               title={displayTitle(item)}
               domain={displayDomain(item)}
               coverUrl={coverSource(item)}
-              summary={item.summary}
               platform={item.platform}
               savedAt={item.savedAt}
-              tags={tagsByItem.get(item.id)}
+              favorited={item.favoritedAt !== null}
               invalid={invalidIds.has(item.id)}
-              onConfigureAi={aiActionFor(item.platform)}
+              onToggleFavorite={() => void toggleFavorite(item)}
               onMore={() => setMenuFor(item)}
               onPress={() => router.push({ pathname: "/item/[id]", params: { id: item.id } })}
             />

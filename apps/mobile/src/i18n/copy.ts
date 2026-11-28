@@ -508,6 +508,11 @@ const en = {
   menu: {
     title: "More",
     unsave: "Unsave",
+    favorite: "Save to favourites",
+    unfavorite: "Remove from favourites",
+    favorited: "Saved to favourites",
+    favoriteFailed: "Could not save the star",
+    unfavoriteFailed: "Could not remove the star",
     save: "Save",
     archive: "Archive",
     editTags: "Edit tags",
@@ -1000,6 +1005,11 @@ const zh: Copy = {
   menu: {
     title: "更多",
     unsave: "取消收藏",
+    favorite: "收藏",
+    unfavorite: "取消收藏",
+    favorited: "已收藏",
+    favoriteFailed: "收藏没成功",
+    unfavoriteFailed: "取消收藏没成功",
     save: "收藏",
     archive: "归档",
     editTags: "编辑标签",

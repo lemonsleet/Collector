@@ -6,85 +6,83 @@ import { t } from "../../i18n/copy";
 import { usePlatformStore } from "../../state/platformStore";
 import { relativeTime } from "../format";
 import { platformLabel, statePhrase, type ItemCardState } from "../itemView";
-import { elevationFor, iconSize, layout } from "../tokens";
+import { elevationFor, hitSlop, iconSize, layout } from "../tokens";
 import { useColors, useIsDark } from "../useColors";
-import { ConfidenceBadge } from "./ConfidenceBadge";
 import { InvalidBadge } from "./InvalidBadge";
 import { PulsingDots } from "./PulsingDots";
-import { TagRail } from "./TagRail";
 
 interface ItemCardProps {
   readonly state: ItemCardState;
   readonly title: string;
+  /** Host shown instead of the platform label when the platform is the open web. */
   readonly domain?: string;
   readonly coverUrl?: string | null;
-  readonly summary?: string | null;
-  /**
-   * Search hit context (P3). When present it replaces the summary slot and the
-   * match is highlighted; the UI decides the style because core only splits the
-   * text into before / match / after.
-   */
+  /** Search hit context; only the search list passes one. */
   readonly snippet?: Snippet | null;
   readonly platform: Platform;
   readonly savedAt: number;
-  /** Confirmed tag names, rendered as a scrolling rail in the meta row. */
-  readonly tags?: readonly string[];
+  /** Star state (schema v5). Undefined hides the star (batch selection). */
+  readonly favorited?: boolean;
   /**
    * Source metadata says the item is gone (Bilibili attr != 0). Rendered as a
    * neutral invalid badge; the card is otherwise unchanged because the record is
-   * still the user's (PRODUCT: mark, do not clean up).
+   * still the user's.
    */
   readonly invalid?: boolean;
   readonly onPress: () => void;
-  /**
-   * Optional secondary gesture. The Feed uses it to enter batch selection; the
-   * card itself does not change appearance for it.
-   */
   readonly onLongPress?: () => void;
   /** Opens the quick-action sheet. Omitted while batch-selecting. */
   readonly onMore?: () => void;
-  readonly onConfigureAi?: () => void;
+  /** Toggles the star. Omitted while batch-selecting. */
+  readonly onToggleFavorite?: () => void;
   readonly className?: string;
 }
 
 /**
- * Feed card, direction B "Darkroom" (docs/ui/v2-directions/b-anfang).
+ * Feed card, direction B "Darkroom", two-row variant.
  *
- * The shape is driven by one rule: the cover is the only light source, so it
- * bleeds to the card's top edge and the text sits under it, on the raised
- * surface. No border: in the dark the surface step (1.25:1) already separates the
- * card from the canvas, and a border would draw a second, competing edge.
+ * The owner's spec (2026-11-28) is exact, so this file is deliberately literal:
  *
- * The 6 states still exist and still differ only inside the text block, so a card
- * never changes height because of what state it is in -- that is what keeps the
- * list rhythm stable while items are being enriched.
+ *   row 1  title, up to two lines
+ *   row 2  left: source (platform, or the host for the open web) + date
+ *          right: star, then more
+ *
+ * The AI summary is NOT on this card any more. It was the third row, and the card
+ * is now specified as two; the summary still owns the detail page, which is one
+ * tap away. The only exception is a SEARCH hit, whose snippet is the reason the
+ * row exists -- a result list without the matched words would be a title list.
+ *
+ * Star and archive are different actions on different columns (schema v5): a link
+ * that arrives by share is in the collection but was never chosen, so its star
+ * starts empty. Nothing here deletes anything.
  */
 export function ItemCard({
   state,
   title,
   domain,
   coverUrl,
-  summary,
   snippet,
   platform,
   savedAt,
-  tags,
+  favorited,
   invalid = false,
   onPress,
   onLongPress,
   onMore,
-  onConfigureAi,
+  onToggleFavorite,
   className,
 }: ItemCardProps) {
   const dark = useIsDark();
   const colors = useColors();
-  // Same registry the chip uses: the accessibility label must match the visible
-  // platform even after a platform is renamed in the platforms table.
   const defs = usePlatformStore((store) => store.defs);
   const label = platformLabel(platform, defs);
   const showCover = coverUrl !== null && coverUrl !== undefined && coverUrl.length > 0;
   const coverIsPlaceholder =
     state === "enriching_placeholder" || state === "title_only" || !showCover;
+
+  // "Source" is the host for the open web (that is what identifies the page) and
+  // the platform name everywhere else (the host of a Bilibili video is noise).
+  const source = platform === "web" && domain !== undefined && domain.length > 0 ? domain : label;
 
   return (
     <Pressable
@@ -118,147 +116,65 @@ export function ItemCard({
         )}
       </View>
 
-      <View className="p-4">
-        {/*
-          One row, title and the more button: the button is a sibling of the text
-          block, not an overlay, so it can never cover the title, the summary or
-          the tag rail no matter how long the title gets.
-        */}
-        <View className="flex-row items-start">
-          <Text className="flex-1 text-heading text-ink" numberOfLines={2}>
-            {title}
+      <View className="px-4 pb-3 pt-3">
+        {/* Row 1: the title, and nothing else. Two lines is the ceiling. */}
+        <Text className="text-heading text-ink" numberOfLines={2}>
+          {title}
+        </Text>
+
+        {/* Search-only: the matched words, because that is the hit's context. */}
+        {snippet !== undefined && snippet !== null ? (
+          <Text className="mt-1 text-body text-ink-muted" numberOfLines={2}>
+            {snippet.before}
+            <Text className="bg-accent-soft font-semibold text-ink underline">{snippet.match}</Text>
+            {snippet.after}
           </Text>
+        ) : null}
+
+        {/* Row 2: source and date on the left, actions on the right. */}
+        <View className="mt-2 flex-row items-center">
+          <Text className="flex-1 text-meta text-ink-subtle" numberOfLines={1}>
+            {source} · {relativeTime(savedAt)}
+          </Text>
+          {state === "enriching_placeholder" || state === "enriching_titled" ? (
+            <PulsingDots />
+          ) : null}
+          {invalid ? <InvalidBadge /> : null}
+          {onToggleFavorite !== undefined ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={favorited === true ? t.menu.unfavorite : t.menu.favorite}
+              accessibilityState={{ selected: favorited === true }}
+              hitSlop={hitSlop}
+              onPress={(event) => {
+                event.stopPropagation();
+                onToggleFavorite();
+              }}
+              className="ml-1 h-8 w-8 items-center justify-center rounded-full active:bg-sunken"
+            >
+              <Ionicons
+                name={favorited === true ? "star" : "star-outline"}
+                size={iconSize.md}
+                color={favorited === true ? colors.accent : colors.inkSubtle}
+              />
+            </Pressable>
+          ) : null}
           {onMore !== undefined ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t.menu.title}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              hitSlop={hitSlop}
               onPress={(event) => {
                 event.stopPropagation();
                 onMore();
               }}
-              className="-mr-2 ml-2 h-8 w-8 items-center justify-center rounded-full active:bg-sunken"
+              className="-mr-2 h-8 w-8 items-center justify-center rounded-full active:bg-sunken"
             >
               <Ionicons name="ellipsis-horizontal" size={iconSize.md} color={colors.inkSubtle} />
             </Pressable>
           ) : null}
         </View>
-
-        <View className="mt-1">
-          <SummaryArea
-            state={state}
-            summary={summary}
-            snippet={snippet}
-            onConfigureAi={onConfigureAi}
-          />
-        </View>
-
-        <View className="mt-3 h-6 flex-row items-center">
-          <Text className="text-meta text-ink-subtle" numberOfLines={1}>
-            {label} · {relativeTime(savedAt)}
-          </Text>
-          {/*
-            The divider only exists when there is something on the other side of
-            it: a lone "|" after the time reads as a rendering bug, not as a
-            separator (seen on device).
-          */}
-          {tags !== undefined && tags.length > 0 ? (
-            <>
-              <View className="mx-2 h-3 w-px bg-line" />
-              <TagRail tags={tags} fadeWidth={62} />
-            </>
-          ) : (
-            <View className="flex-1" />
-          )}
-          {invalid ? <InvalidBadge /> : null}
-        </View>
       </View>
     </Pressable>
-  );
-}
-
-function SummaryArea({
-  state,
-  summary,
-  snippet,
-  onConfigureAi,
-}: {
-  readonly state: ItemCardState;
-  readonly summary?: string | null;
-  readonly snippet?: Snippet | null;
-  readonly onConfigureAi?: () => void;
-}) {
-  if (snippet !== undefined && snippet !== null) {
-    return (
-      <Text className="text-body text-ink-muted" numberOfLines={2}>
-        {snippet.before}
-        <Text className="bg-accent-soft font-semibold text-ink underline">{snippet.match}</Text>
-        {snippet.after}
-      </Text>
-    );
-  }
-
-  if (state === "enriching_placeholder") {
-    return (
-      <View accessible={false}>
-        <View className="h-3 rounded-xs bg-sunken" style={{ width: "90%" }} />
-        <View className="mt-2 h-3 rounded-xs bg-sunken" style={{ width: "70%" }} />
-      </View>
-    );
-  }
-
-  if (state === "enriching_titled") {
-    return (
-      <View className="flex-row items-center">
-        <Text className="text-body text-ink-subtle">{t.item.summaryPending}</Text>
-        <PulsingDots />
-      </View>
-    );
-  }
-
-  if (state === "title_only") {
-    return (
-      <Text className="text-meta text-ink-muted" numberOfLines={1}>
-        {t.item.summaryFailedRetry}
-      </Text>
-    );
-  }
-
-  if (state === "unorganized") {
-    return (
-      <View className="flex-row items-center">
-        <Text className="text-body text-ink-subtle">{t.item.stateUnorganized}</Text>
-        {onConfigureAi !== undefined ? (
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            onPress={(event) => {
-              event.stopPropagation();
-              onConfigureAi();
-            }}
-            className="ml-2 active:opacity-70"
-          >
-            <Text className="text-label text-accent">{t.item.configureAi}</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    );
-  }
-
-  if (state === "summary_low") {
-    return (
-      <View>
-        <ConfidenceBadge size="sm" />
-        <Text className="mt-1 text-body text-ink-muted" numberOfLines={2}>
-          {summary ?? ""}
-        </Text>
-      </View>
-    );
-  }
-
-  return (
-    <Text className="text-body text-ink-muted" numberOfLines={2}>
-      {summary ?? ""}
-    </Text>
   );
 }
