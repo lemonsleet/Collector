@@ -63,6 +63,7 @@ export default function ItemDetailScreen() {
   const offline = useIsOffline();
   const { show } = useToast();
   const defs = usePlatformStore((store) => store.defs);
+  const setTag = useFeedStore((state) => state.setTag);
 
   const seed = useFeedStore((state) => state.items.find((candidate) => candidate.id === id));
   const pendingCount = useFeedStore((state) => state.counts.pending);
@@ -518,7 +519,12 @@ export default function ItemDetailScreen() {
                   key={tag.id}
                   accessibilityRole="button"
                   accessibilityLabel={tag.name}
-                  onPress={() => router.push({ pathname: "/tags/[id]", params: { id: tag.id } })}
+                  onPress={() => {
+                    // A tag opens as a filtered Home feed, not a tag page: the tag
+                    // route was removed and the feed renders the same list.
+                    void setTag(tag.id);
+                    router.navigate("/");
+                  }}
                   className="rounded-full bg-sunken px-3 py-1 active:opacity-70"
                 >
                   <Text className="text-caption text-ink-muted" numberOfLines={1}>

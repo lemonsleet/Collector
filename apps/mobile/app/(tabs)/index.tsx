@@ -414,8 +414,13 @@ export default function FeedScreen() {
     void clearFilters();
   };
 
+  /**
+   * "Configure AI" now points at Settings, not a dedicated AI page: the provider
+   * and key UI was removed (AI is integrated by default, v3 decision 4) and the
+   * single 自动整理 switch lives in Settings.
+   */
   const configureAi = useCallback((): void => {
-    router.push("/settings/ai");
+    router.push("/settings");
   }, [router]);
   // Images and notes never get an AI summary (PRD §6.4 P4), so they must not
   // advertise one. Local-only kinds are the one capability rule the registry does
