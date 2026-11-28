@@ -217,11 +217,11 @@ describe("folder icon", () => {
 
   it("carries the icon through the tree", async () => {
     const tech = await createFolder("Tech", null, "code");
-    await createFolder("Databases", tech.id, "flask");
+    await createFolder("Databases", tech.id, "database");
     const tree = await listFolderTree();
 
     expect(tree[0]?.icon).toBe("code");
-    expect(tree[0]?.children[0]?.icon).toBe("flask");
+    expect(tree[0]?.children[0]?.icon).toBe("database");
   });
 });
 

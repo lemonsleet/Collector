@@ -336,21 +336,23 @@ export async function createFolder(
  */
 export const FOLDER_ICONS = [
   "folder",
+  "folder-open",
   "bookmark",
-  "code",
+  "archive",
   "book",
+  "code",
+  "database",
+  "image",
   "camera",
-  "music",
   "film",
-  "gamepad",
-  "flask",
-  "briefcase",
-  "heart",
+  "coffee",
+  "music",
+  "mountain",
+  "pin",
   "star",
-  "globe",
-  "leaf",
-  "wrench",
-  "chatbubble",
+  "bulb",
+  "link",
+  "tray",
 ] as const;
 
 export type FolderIcon = (typeof FOLDER_ICONS)[number];
