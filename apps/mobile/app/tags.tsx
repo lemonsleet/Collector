@@ -241,7 +241,10 @@ export default function TagsScreen() {
         visible={dialog !== null}
         title={dialog?.mode === "rename" ? t.tags.renameTitle : t.tags.createTitle}
         initialName={dialog?.mode === "rename" ? dialog.tag.name : ""}
-        submitLabel={dialog?.mode === "rename" ? t.folders.renameSubmit : t.folders.createSubmit}
+        submitLabel={dialog?.mode === "rename" ? t.folders.renameSubmit : t.tags.createSubmit}
+        placeholder={t.tags.namePlaceholder}
+        emptyErrorText={t.tags.nameErrorEmpty}
+        fieldLabel={t.tags.nameLabel}
         onClose={() => setDialog(null)}
         onSubmit={(name) =>
           dialog?.mode === "rename" ? onRename(dialog.tag, name) : onCreate(name)

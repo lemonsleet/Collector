@@ -105,13 +105,13 @@ export default function FeedScreen() {
   // Presentation only (REQUIREMENTS-V2 §6 决定 6): the same store slice feeds both
   // layouts, so switching never re-reads the feed and never loses the page the
   // user already scrolled to.
-  const [layout, setLayout] = useState<FeedLayout>("list");
+  const [feedLayout, setFeedLayout] = useState<FeedLayout>("list");
   useEffect(() => {
     let active = true;
     void (async () => {
       const stored = await readFeedLayout();
       if (active) {
-        setLayout(stored);
+        setFeedLayout(stored);
       }
     })();
     return () => {
@@ -121,14 +121,14 @@ export default function FeedScreen() {
 
   const toggleLayout = useCallback((): void => {
     hapticSelection();
-    const next: FeedLayout = layout === "list" ? "grid" : "list";
+    const next: FeedLayout = feedLayout === "list" ? "grid" : "list";
     // Optimistic: the repaint is the feedback, the write only has to survive a
     // restart. A rejected write keeps the old choice so the icon never lies.
-    setLayout(next);
+    setFeedLayout(next);
     void writeFeedLayout(next).catch(() => {
-      setLayout(layout);
+      setFeedLayout(feedLayout);
     });
-  }, [layout]);
+  }, [feedLayout]);
 
   // Batch selection (PRD P11, minimal slice): the acceptance flow adds many
   // items to a category at once; long-press starts it, the header "选择" button
@@ -549,7 +549,7 @@ export default function FeedScreen() {
       <SkeletonCard variant="card" />
       <SkeletonCard variant="card" />
     </View>
-  ) : layout === "grid" ? (
+  ) : feedLayout === "grid" ? (
     // Two-column cover grid (REQUIREMENTS-V2 §6 决定 6). Same FlatList props and
     // the same paging callbacks as the list, so the two layouts cannot drift in
     // behaviour; only the cell changes.
@@ -811,6 +811,15 @@ export default function FeedScreen() {
             <View className="flex-1">
               <SearchBar value={query} onActivate={() => setSearchActive(true)} />
             </View>
+            {/* Layout switch (REQUIREMENTS-V2 §6 决定 6: 首页顶部图标). One icon
+                that flips between the two modes; the label always names the mode
+                the tap will produce, so a screen reader announces the action. */}
+            <IconButton
+              icon={feedLayout === "list" ? "grid-outline" : "list-outline"}
+              label={feedLayout === "list" ? t.feed.switchToGrid : t.feed.switchToList}
+              size={22}
+              onPress={toggleLayout}
+            />
             {items.length > 0 ? (
               <IconButton
                 icon="checkmark-circle-outline"
@@ -869,6 +878,7 @@ export default function FeedScreen() {
             selected={folderId}
             onSelect={chooseFolder}
             onCreate={() => setFolderDialogOpen(true)}
+            onManage={() => router.push("/categories")}
           />
         ) : null}
 

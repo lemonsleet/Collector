@@ -1,9 +1,11 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, ScrollView, Text } from "react-native";
 
 import type { FolderSummary } from "../../data/folderRepo";
 import { t } from "../../i18n/copy";
 import { selection } from "../haptics";
 import { layout } from "../tokens";
+import { useColors } from "../useColors";
 
 interface FolderFilterChipsProps {
   readonly folders: readonly FolderSummary[];
@@ -11,6 +13,14 @@ interface FolderFilterChipsProps {
   readonly selected: string | null;
   readonly onSelect: (folderId: string | null) => void;
   readonly onCreate: () => void;
+  /**
+   * Opens the category page (system categories, the full tree, tags, export).
+   *
+   * The chips are the quick filter; the whole tree does not fit in a horizontal
+   * row, so the row starts with one chip that leads to it. Omitted, the chip is
+   * not rendered -- the row is then exactly the filter it was before.
+   */
+  readonly onManage?: () => void;
 }
 
 /**
@@ -27,7 +37,9 @@ export function FolderFilterChips({
   selected,
   onSelect,
   onCreate,
+  onManage,
 }: FolderFilterChipsProps) {
+  const colors = useColors();
   return (
     <ScrollView
       horizontal
@@ -42,6 +54,29 @@ export function FolderFilterChips({
       }}
       accessibilityLabel={t.feed.foldersSection}
     >
+      {onManage !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.folders.manageAction}
+          hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+          onPress={() => {
+            selection();
+            onManage();
+          }}
+          style={{ minHeight: 32 }}
+          className="flex-row items-center justify-center rounded-full border border-line-strong bg-surface px-3 active:bg-sunken"
+        >
+          <Ionicons name="folder-outline" size={14} color={colors.accent} accessible={false} />
+          <Text
+            className="ml-1 text-caption text-accent"
+            numberOfLines={1}
+            maxFontSizeMultiplier={1.3}
+          >
+            {t.folders.title}
+          </Text>
+        </Pressable>
+      ) : null}
+
       {folders.length === 0 ? null : (
         <Pressable
           accessibilityRole="button"

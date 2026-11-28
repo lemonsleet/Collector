@@ -55,7 +55,6 @@ export default function ItemDetailScreen() {
   const { width } = useWindowDimensions();
   const offline = useIsOffline();
   const { show } = useToast();
-  const colors = useColors();
 
   const seed = useFeedStore((state) => state.items.find((candidate) => candidate.id === id));
   const pendingCount = useFeedStore((state) => state.counts.pending);
@@ -193,6 +192,44 @@ export default function ItemDetailScreen() {
    * an undo action; the item leaves the feed immediately and the toast is the
    * only confirmation needed.
    */
+  /**
+   * The 收藏 / 取消收藏 control and the 归档 control are the two ends of ONE
+   * axis: v3 stores a single `archived_at`, and 收藏 is simply "archived_at IS
+   * NULL" (REQUIREMENTS-V2 section 6.1 -- both system categories are views, not
+   * rows). They are therefore rendered as the requirement lists them, but the
+   * writes are shaped so they can never contradict each other: the 收藏 control
+   * is the two-way toggle, and 归档 is the one-way shortcut, disabled once the
+   * item is already archived.
+   */
+  const onArchive = useCallback(async (): Promise<void> => {
+    if (item === null || busy || item.archivedAt !== null) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await archiveItem(item.id);
+      hapticSuccess();
+      show({
+        kind: "already",
+        text: t.item.archived,
+        actionLabel: t.item.undo,
+        onAction: () => {
+          void unarchiveItem(item.id);
+        },
+      });
+    } catch {
+      hapticError();
+      show({
+        kind: "failed",
+        text: t.item.archiveFailed,
+        actionLabel: t.common.retry,
+        onAction: () => void onArchive(),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, item, show]);
+
   const onToggleArchive = useCallback(async (): Promise<void> => {
     if (item === null || busy) {
       return;
@@ -473,9 +510,15 @@ export default function ItemDetailScreen() {
         ) : null}
       </ScrollView>
 
-      {/* Fixed bottom toolbar (REQUIREMENTS-V2 section 2.2): open / copy / archive
-          / edit. Delete is deliberately absent -- it lives at the bottom of the
-          edit route, where a mis-tap cannot reach it from reading. */}
+      {/* Fixed bottom toolbar (REQUIREMENTS-V2 section 2.2): open original /
+          copy link / save-or-unsave / archive / edit. Delete is deliberately
+          absent -- it lives at the bottom of the edit route, where a mis-tap
+          cannot reach it while reading.
+
+          The first two slots are conditional (a local note has no original page
+          and no link to copy), so the bar holds three to five slots; each one is
+          flex-1 and at least 48 pt tall, which keeps the touch target legal at
+          the narrowest width. */}
       <View
         className="absolute bottom-0 left-0 right-0 flex-row items-stretch border-t border-line bg-surface px-1 pt-2"
         style={{ paddingBottom: insets.bottom + 8 }}
@@ -495,10 +538,20 @@ export default function ItemDetailScreen() {
             onPress={() => void onCopyLink()}
           />
         ) : null}
+        {/* 收藏 is the two-way end of the archive axis: the label names what the
+            tap will DO, so an archived item offers 收藏 and a saved one offers
+            取消收藏. */}
         <ToolButton
-          icon={archived ? "bookmark" : "bookmark-outline"}
-          label={archived ? t.item.toolUnarchive : t.item.toolArchive}
+          icon={archived ? "bookmark-outline" : "bookmark"}
+          label={archived ? t.item.toolSave : t.item.toolUnsave}
+          disabled={busy}
           onPress={() => void onToggleArchive()}
+        />
+        <ToolButton
+          icon="archive-outline"
+          label={t.item.toolArchive}
+          disabled={archived || busy}
+          onPress={() => void onArchive()}
         />
         <ToolButton
           icon="create-outline"

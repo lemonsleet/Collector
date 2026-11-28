@@ -116,7 +116,7 @@ export default function FolderDetailScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace("/folders");
+      router.replace("/categories");
     }
   };
 

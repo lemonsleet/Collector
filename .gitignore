@@ -58,3 +58,7 @@ apps/mobile/autolink*.json
 apps/mobile/*.log
 apps/mobile/dist/
 apps/mobile/android/build*.log
+
+# 调试产物
+.tsc*.txt
+.check.ps1

@@ -17,6 +17,15 @@ interface FolderNameDialogProps {
   readonly title: string;
   readonly initialName?: string;
   readonly submitLabel: string;
+  /**
+   * Field placeholder and empty-name line. Both default to the category wording
+   * because that was this dialog's only caller; the tag page passes its own so a
+   * tag is never described with the category example.
+   */
+  readonly placeholder?: string;
+  readonly emptyErrorText?: string;
+  /** Field label for screen readers; defaults to the category wording. */
+  readonly fieldLabel?: string;
   readonly onClose: () => void;
   /**
    * Persists the name. Resolves null on success, or a display-ready error line
@@ -35,6 +44,9 @@ export function FolderNameDialog({
   title,
   initialName,
   submitLabel,
+  placeholder,
+  emptyErrorText,
+  fieldLabel,
   onClose,
   onSubmit,
 }: FolderNameDialogProps) {
@@ -57,7 +69,7 @@ export function FolderNameDialog({
     }
     const trimmed = name.trim();
     if (trimmed.length === 0) {
-      setErrorText(t.folders.nameErrorEmpty);
+      setErrorText(emptyErrorText ?? t.folders.nameErrorEmpty);
       return;
     }
     setSaving(true);
@@ -109,8 +121,8 @@ export function FolderNameDialog({
                     setErrorText(null);
                   }
                 }}
-                placeholder={t.folders.namePlaceholder}
-                accessibilityLabel={t.folders.nameLabel}
+                placeholder={placeholder ?? t.folders.namePlaceholder}
+                accessibilityLabel={fieldLabel ?? t.folders.nameLabel}
                 state={errorText === null ? "default" : "error"}
                 autoFocus
                 maxLength={80}
