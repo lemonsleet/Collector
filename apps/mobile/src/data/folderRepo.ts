@@ -34,6 +34,14 @@ export interface FolderSummary {
   readonly name: string;
   /** Parent category id; null = top level (schema v3). */
   readonly parentId: string | null;
+  /**
+   * Icon key chosen by the user (schema v4), or null for "never chosen".
+   *
+   * A key, not an image: the UI owns the mapping to a glyph, so changing the icon
+   * set is a UI change. Null is a legitimate value, not missing data -- the row
+   * renders the default folder glyph.
+   */
+  readonly icon: string | null;
   readonly sortOrder: number;
   /** Visible items linked directly to this category (not to its descendants). */
   readonly itemCount: number;
@@ -102,7 +110,7 @@ export function validateFolderName(raw: string): string {
 }
 
 const FOLDER_SELECT =
-  "SELECT f.id, f.name, f.parent_id, f.sort_order, " +
+  "SELECT f.id, f.name, f.parent_id, f.icon, f.sort_order, " +
   "(SELECT COUNT(*) FROM folder_items fi " +
   " JOIN items i ON i.id = fi.item_id " +
   " WHERE fi.folder_id = f.id AND i.deleted_at IS NULL) AS item_count " +
@@ -114,6 +122,7 @@ interface FolderRow {
   id: string;
   name: string;
   parent_id: string | null;
+  icon: string | null;
   sort_order: number;
   item_count: number;
 }
@@ -123,6 +132,7 @@ function mapFolder(row: FolderRow): FolderSummary {
     id: row.id,
     name: row.name,
     parentId: row.parent_id,
+    icon: row.icon,
     sortOrder: row.sort_order,
     itemCount: row.item_count,
   };
@@ -345,6 +355,7 @@ export function matchingFolderPaths(tree: readonly FolderTreeNode[], query: stri
 export async function createFolder(
   rawName: string,
   parentId: string | null = null,
+  icon: string | null = null,
 ): Promise<FolderSummary> {
   const name = validateFolderName(rawName);
   const db = await getDatabase();
@@ -357,23 +368,83 @@ export async function createFolder(
     throw new FolderNameError("duplicate");
   }
 
+  const chosen = normalizeFolderIcon(icon);
   const id = uuidv7();
   const now = Date.now();
   let sortOrder = 0;
   await db.withTransactionAsync(async () => {
     sortOrder = await nextSortOrder(db, parent);
     await db.runAsync(
-      "INSERT INTO folders (id, name, parent_id, sort_order, created_at) VALUES (?, ?, ?, ?, ?);",
+      "INSERT INTO folders (id, name, parent_id, icon, sort_order, created_at) " +
+        "VALUES (?, ?, ?, ?, ?, ?);",
       id,
       name,
       parent,
+      chosen,
       sortOrder,
       now,
     );
   });
 
   notifyItemsChanged();
-  return { id, name, parentId: parent, sortOrder, itemCount: 0 };
+  return { id, name, parentId: parent, icon: chosen, sortOrder, itemCount: 0 };
+}
+
+/**
+ * The icon keys the picker offers, in display order.
+ *
+ * Lives here rather than in the UI because it is the accepted domain of
+ * `folders.icon`: setFolderIcon() rejects anything outside it, so a stale build
+ * can never write a key a newer build cannot render. The UI maps each key to a
+ * glyph; an unknown key from a future build renders as the default.
+ */
+export const FOLDER_ICONS = [
+  "folder",
+  "bookmark",
+  "code",
+  "book",
+  "camera",
+  "music",
+  "film",
+  "gamepad",
+  "flask",
+  "briefcase",
+  "heart",
+  "star",
+  "globe",
+  "leaf",
+  "wrench",
+  "chatbubble",
+] as const;
+
+export type FolderIcon = (typeof FOLDER_ICONS)[number];
+
+/** True when `key` is one the picker offers. */
+export function isFolderIcon(key: string): key is FolderIcon {
+  return (FOLDER_ICONS as readonly string[]).includes(key);
+}
+
+/** null stays null (the default glyph); an unknown key is dropped to null too. */
+export function normalizeFolderIcon(key: string | null): FolderIcon | null {
+  if (key === null) {
+    return null;
+  }
+  return isFolderIcon(key) ? key : null;
+}
+
+/**
+ * Set (or clear) one category's icon.
+ *
+ * Clearing is a legitimate action: null means "use the default folder glyph", so
+ * the picker can offer a Reset row without a separate function.
+ */
+export async function setFolderIcon(id: string, icon: string | null): Promise<void> {
+  const db = await getDatabase();
+  if (!(await folderExists(db, id))) {
+    throw new FolderTreeError("not_found");
+  }
+  await db.runAsync("UPDATE folders SET icon = ? WHERE id = ?;", normalizeFolderIcon(icon), id);
+  notifyItemsChanged();
 }
 
 /** Rename in place; membership, nesting and item counts are untouched. */

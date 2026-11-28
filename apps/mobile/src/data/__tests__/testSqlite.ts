@@ -1,7 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
 import type { SQLiteDatabase } from "expo-sqlite";
 
-import { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL } from "../migrations";
+import {
+  MIGRATION_V1_SQL,
+  MIGRATION_V2_SQL,
+  MIGRATION_V3_SQL,
+  MIGRATION_V4_SQL,
+} from "../migrations";
 
 /**
  * Real SQLite for repository tests, not a hand-written fake.
@@ -24,6 +29,7 @@ export const MIGRATION_SQL_IN_ORDER = [
   MIGRATION_V1_SQL,
   MIGRATION_V2_SQL,
   MIGRATION_V3_SQL,
+  MIGRATION_V4_SQL,
 ] as const;
 
 export class TestDatabase {

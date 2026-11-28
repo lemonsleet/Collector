@@ -98,11 +98,13 @@ function count(engine: DatabaseSync, sql: string): number {
 }
 
 describe("migration v3 (v2 -> v3)", () => {
-  it("is registered after v2 and is the latest version", () => {
-    expect(MIGRATIONS.map((migration) => migration.version)).toEqual([1, 2, 3]);
+  it("is registered after v2", () => {
+    // Versions are append-only: v4 was added later, so this asserts v3's slot
+    // and name rather than "v3 is the last one".
+    expect(MIGRATIONS.slice(0, 3).map((migration) => migration.version)).toEqual([1, 2, 3]);
     expect(MIGRATIONS[2]?.name).toBe("folder_tree_and_archive");
     expect(MIGRATIONS[2]?.sql).toBe(SCHEMA_V3_SQL);
-    expect(LATEST_SCHEMA_VERSION).toBe(3);
+    expect(LATEST_SCHEMA_VERSION).toBeGreaterThanOrEqual(3);
   });
 
   it("keeps every row and adds the two nullable columns and their indexes", () => {

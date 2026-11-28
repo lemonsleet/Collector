@@ -2,7 +2,12 @@ import { DatabaseSync } from "node:sqlite";
 import type { SQLiteDatabase } from "expo-sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL } from "./migrations";
+import {
+  MIGRATION_V1_SQL,
+  MIGRATION_V2_SQL,
+  MIGRATION_V3_SQL,
+  MIGRATION_V4_SQL,
+} from "./migrations";
 
 /**
  * Folder repository tests against a real SQLite engine (node:sqlite), not a
@@ -51,7 +56,7 @@ class TestDatabase {
     // Every migration, in order: the repositories are written against the latest
     // schema, and a test that stopped at v1 would pass while the real database
     // (folders.parent_id, items.archived_at) rejects the same SQL.
-    for (const sql of [MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL]) {
+    for (const sql of [MIGRATION_V1_SQL, MIGRATION_V2_SQL, MIGRATION_V3_SQL, MIGRATION_V4_SQL]) {
       this.engine.exec(sql);
     }
   }

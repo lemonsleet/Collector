@@ -1,6 +1,13 @@
 import { BUILTIN_PLATFORMS } from "@collector/core";
 
-import { FTS_V1_SQL, SCHEMA_V1_SQL, SCHEMA_V2_SQL, SCHEMA_V3_SQL, platformSeedSql } from "./schema";
+import {
+  FTS_V1_SQL,
+  SCHEMA_V1_SQL,
+  SCHEMA_V2_SQL,
+  SCHEMA_V3_SQL,
+  SCHEMA_V4_SQL,
+  platformSeedSql,
+} from "./schema";
 
 /** One versioned migration. Append-only: never edit a released entry (§3.4). */
 export interface Migration {
@@ -56,6 +63,21 @@ export const MIGRATION_V2_SQL = SCHEMA_V2_SQL + "\n" + platformSeedSql(BUILTIN_P
 export const MIGRATION_V3_SQL = SCHEMA_V3_SQL;
 
 /**
+ * v4 SQL as a pure string: `folders.icon` (the per-category glyph).
+ *
+ * Why an existing v3 install upgrades safely:
+ *  - additive only -- one nullable ADD COLUMN, no rewrite, no data copy;
+ *  - no backfill -- NULL means "use the default folder glyph", which is exactly
+ *    what every existing category should show until the user picks one;
+ *  - no index -- the icon is only read as part of a row that is already being
+ *    selected by id or by the tree query, so an index would never be used;
+ *  - applied by db.migrate() inside one transaction together with
+ *    PRAGMA user_version = 4, so a failure rolls the step back and leaves the
+ *    database at v3 with a readable schema_meta.last_error.
+ */
+export const MIGRATION_V4_SQL = SCHEMA_V4_SQL;
+
+/**
  * Migration table walked by db.migrate(): migrations[n] has version n + 1.
  * PRAGMA user_version is the cursor (ARCHITECTURE §3.4).
  */
@@ -63,6 +85,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "initial_schema", sql: MIGRATION_V1_SQL },
   { version: 2, name: "platform_registry", sql: MIGRATION_V2_SQL },
   { version: 3, name: "folder_tree_and_archive", sql: MIGRATION_V3_SQL },
+  { version: 4, name: "folder_icon", sql: MIGRATION_V4_SQL },
 ];
 
 /** Highest schema version this build knows about. */

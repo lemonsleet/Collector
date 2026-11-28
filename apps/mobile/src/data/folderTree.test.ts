@@ -40,6 +40,7 @@ import {
   listItemsInFolderPage,
   matchingFolderPaths,
   moveFolder,
+  setFolderIcon,
   renameFolder,
 } from "./folderRepo";
 import { countVisible, listRecent } from "./itemRepo";
@@ -180,6 +181,49 @@ describe("createFolder with a parent", () => {
     await expect(renameFolder(sibling.id, "参考")).rejects.toMatchObject({ code: "duplicate" });
     // ...while renaming a category in another branch to that name is fine.
     await expect(renameFolder(other.id, "参考")).resolves.toBeUndefined();
+  });
+});
+
+describe("folder icon", () => {
+  it("defaults to null and stores a chosen key", async () => {
+    const plain = await createFolder("Reading");
+    expect(plain.icon).toBeNull();
+
+    const withIcon = await createFolder("Tech", null, "code");
+    expect(withIcon.icon).toBe("code");
+    expect((await getFolder(withIcon.id))?.icon).toBe("code");
+  });
+
+  it("drops an unknown key instead of storing it", async () => {
+    const folder = await createFolder("Odd", null, "not-a-real-icon");
+    expect(folder.icon).toBeNull();
+  });
+
+  it("sets, changes and clears an icon", async () => {
+    const folder = await createFolder("Photos");
+
+    await setFolderIcon(folder.id, "camera");
+    expect((await getFolder(folder.id))?.icon).toBe("camera");
+
+    await setFolderIcon(folder.id, "film");
+    expect((await getFolder(folder.id))?.icon).toBe("film");
+
+    // Clearing is a real action: the row falls back to the default glyph.
+    await setFolderIcon(folder.id, null);
+    expect((await getFolder(folder.id))?.icon).toBeNull();
+  });
+
+  it("rejects an unknown category", async () => {
+    await expect(setFolderIcon("nope", "code")).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("carries the icon through the tree", async () => {
+    const tech = await createFolder("Tech", null, "code");
+    await createFolder("Databases", tech.id, "flask");
+    const tree = await listFolderTree();
+
+    expect(tree[0]?.icon).toBe("code");
+    expect(tree[0]?.children[0]?.icon).toBe("flask");
   });
 });
 

@@ -205,6 +205,19 @@ CREATE INDEX IF NOT EXISTS ix_folders_parent ON folders(parent_id);
 CREATE INDEX IF NOT EXISTS ix_items_archived ON items(archived_at);
 `;
 
+/**
+ * Schema v4: `folders.icon`.
+ *
+ * A category row shows an icon before its name, and the user may pick a different
+ * one (v3 UI requirement). The column stores an icon KEY, not an image: the app
+ * maps the key to a vector glyph, so a future icon set is a UI change and not a
+ * data migration. NULL means "never chosen", which the UI renders as the default
+ * folder glyph -- so the existing rows keep working with no backfill.
+ */
+export const SCHEMA_V4_SQL = `
+ALTER TABLE folders ADD COLUMN icon TEXT;
+`;
+
 /** SQL literal for one nullable text value (single quotes escaped, never interpolated). */
 function sqlText(value: string | null): string {
   if (value === null) {
