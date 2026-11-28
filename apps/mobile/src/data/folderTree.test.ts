@@ -29,6 +29,7 @@ import {
   addItemsToFolder,
   createFolder,
   deleteFolder,
+  FOLDER_ICONS,
   FolderNameError,
   FolderTreeError,
   getFolder,
@@ -222,6 +223,8 @@ describe("folder icon", () => {
 
     expect(tree[0]?.icon).toBe("code");
     expect(tree[0]?.children[0]?.icon).toBe("database");
+    // Every offered key must be one the picker can render.
+    expect(FOLDER_ICONS).toContain("terrain");
   });
 });
 

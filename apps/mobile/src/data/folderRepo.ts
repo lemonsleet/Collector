@@ -347,7 +347,7 @@ export const FOLDER_ICONS = [
   "film",
   "coffee",
   "music",
-  "mountain",
+  "terrain",
   "pin",
   "star",
   "bulb",
