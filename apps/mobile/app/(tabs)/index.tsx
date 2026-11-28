@@ -1,12 +1,14 @@
 import {
   buildSearchQuery,
   buildSnippet,
+  type Item,
   type Platform,
   type Snippet,
 } from "@collector/core";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import * as Clipboard from "expo-clipboard";
 import {
   ActivityIndicator,
   BackHandler,
@@ -22,6 +24,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { subscribeItemsChanged } from "../../src/data/changeBus";
 import { addItemsToFolders, createFolder } from "../../src/data/folderRepo";
 import { listInvalidItemIds, search, type SearchResult } from "../../src/data/itemRepo";
+import { archiveItem, unarchiveItem } from "../../src/data/itemRepo";
+import { listTagsForItems } from "../../src/data/tagRepo";
 import { t } from "../../src/i18n/copy";
 import { readFeedLayout, writeFeedLayout, type FeedLayout } from "../../src/platform/uiPrefs";
 import { useAiConfigStore } from "../../src/state/aiStore";
@@ -42,10 +46,12 @@ import {
   ItemGridCard,
   OfflineBanner,
   PlatformFilterChips,
+  QuickActionSheet,
   SearchBar,
   SearchInput,
   SkeletonCard,
   type EmptyAction,
+  type QuickAction,
 } from "../../src/ui/components";
 import { folderNameErrorText } from "../../src/ui/folderMessages";
 import {
@@ -61,6 +67,7 @@ import {
   isLocalOnlyPlatform,
   platformLabel,
 } from "../../src/ui/itemView";
+import { relativeTime } from "../../src/ui/format";
 import { layout } from "../../src/ui/tokens";
 import { useToast } from "../../src/ui/toast";
 import { useColors } from "../../src/ui/useColors";
@@ -137,6 +144,18 @@ export default function FeedScreen() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchPickerOpen, setBatchPickerOpen] = useState(false);
 
+  // Quick-action sheet (卡片 ⋯). One item at a time, so the sheet is state on
+  // the screen rather than a route: opening it must not unmount the list.
+  const [menuFor, setMenuFor] = useState<Item | null>(null);
+  const [menuPickerOpen, setMenuPickerOpen] = useState(false);
+
+  // Tags per visible item, for the meta row's tag rail. One batched read per page
+  // (listTagsForItems) instead of one query per card -- a page of 50 would
+  // otherwise be 50 round trips on every scroll.
+  const [tagsByItem, setTagsByItem] = useState<ReadonlyMap<string, readonly string[]>>(
+    new Map<string, readonly string[]>(),
+  );
+
   // P6 is behind the gear; the "配置 AI" affordance only appears when AI is
   // known to be unconfigured (null = still reading, so no flicker).
   const aiConfigured = useAiConfigStore((state) => state.configured);
@@ -181,6 +200,119 @@ export default function FeedScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  /**
+   * Load the tag rail for the items currently on screen.
+   *
+   * Keyed on the id list, so scrolling one more page reads only that page's tags;
+   * an item that already has an entry is not re-read. Failures are swallowed on
+   * purpose: a missing tag rail must never break the feed, and the next page
+   * (or a change-bus event) retries it for free.
+   */
+  useEffect(() => {
+    if (items.length === 0) {
+      return;
+    }
+    let active = true;
+    void (async () => {
+      const missing = items.filter((item) => !tagsByItem.has(item.id)).map((item) => item.id);
+      if (missing.length === 0) {
+        return;
+      }
+      try {
+        const grouped = await listTagsForItems(missing);
+        if (!active) {
+          return;
+        }
+        setTagsByItem((previous) => {
+          const next = new Map(previous);
+          for (const id of missing) {
+            next.set(
+              id,
+              (grouped.get(id) ?? []).map((tag) => tag.name),
+            );
+          }
+          return next;
+        });
+      } catch {
+        // Leave the rail empty; the card is still usable.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [items, tagsByItem]);
+
+  /**
+   * One row of the quick-action sheet, resolved for the item under it.
+   *
+   * No delete row by design (owner decision 2026-11-28): deleting lives at the
+   * bottom of the edit screen, one deliberate scroll away from a scrolling finger.
+   */
+  const menuActions = useCallback(
+    (item: Item): QuickAction[] => {
+      const archived = item.archivedAt !== null;
+      const tags = tagsByItem.get(item.id) ?? [];
+      return [
+        {
+          id: "archive-toggle",
+          label: archived ? t.menu.save : t.menu.unsave,
+          icon: archived ? "bookmark-outline" : "bookmark",
+          onPress: () => {
+            void (async () => {
+              if (archived) {
+                await unarchiveItem(item.id);
+              } else {
+                await archiveItem(item.id);
+              }
+              await load({ silent: true });
+            })();
+          },
+        },
+        {
+          id: "archive",
+          label: t.menu.archive,
+          icon: "archive-outline",
+          detail: archived ? t.item.archived : undefined,
+          onPress: () => {
+            void (async () => {
+              await archiveItem(item.id);
+              await load({ silent: true });
+            })();
+          },
+        },
+        {
+          id: "tags",
+          label: t.menu.editTags,
+          icon: "pricetags-outline",
+          detail: tags.length > 0 ? tags.join(" · ") : t.edit.noTags,
+          onPress: () => setMenuPickerOpen(true),
+        },
+        {
+          id: "move",
+          label: t.menu.moveToCategory,
+          icon: "folder-outline",
+          onPress: () => setMenuPickerOpen(true),
+        },
+        {
+          id: "copy",
+          label: t.menu.copyLink,
+          icon: "link-outline",
+          onPress: () => {
+            void (async () => {
+              try {
+                await Clipboard.setStringAsync(item.urlCanonical);
+                show({ kind: "saved", text: t.menu.copied, durationMs: 2000 });
+              } catch {
+                show({ kind: "failed", text: t.menu.copyFailed });
+              }
+            })();
+          },
+        },
+      ];
+    },
+    [load, show, tagsByItem],
+  );
 
   // Refresh on every focus so a key saved in P7 is reflected on the way back,
   // and so a category created on the manage page shows up in the chips.
@@ -587,8 +719,10 @@ export default function FeedScreen() {
             summary={item.summary}
             platform={item.platform}
             savedAt={item.savedAt}
+            tags={tagsByItem.get(item.id)}
             invalid={invalidIds.has(item.id)}
             selected={selecting ? selectedIds.includes(item.id) : undefined}
+            onMore={selecting ? undefined : () => setMenuFor(item)}
             onPress={() =>
               selecting
                 ? toggleSelected(item.id)
@@ -716,8 +850,10 @@ export default function FeedScreen() {
               summary={item.summary}
               platform={item.platform}
               savedAt={item.savedAt}
+              tags={tagsByItem.get(item.id)}
               invalid={invalidIds.has(item.id)}
               onConfigureAi={aiActionFor(item.platform)}
+              onMore={() => setMenuFor(item)}
               onPress={() => router.push({ pathname: "/item/[id]", params: { id: item.id } })}
             />
           )}
@@ -765,7 +901,10 @@ export default function FeedScreen() {
 
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
-      <View className="h-14 flex-row items-center px-4">
+      <View
+        className="flex-row items-center px-4"
+        style={{ height: layout.headerHeight }}
+      >
         {selecting ? (
           <>
             <Text
@@ -808,12 +947,18 @@ export default function FeedScreen() {
           </>
         ) : (
           <>
+            {/*
+              The top bar is one row: a search field that takes whatever width is
+              left, then the layout switch. The page title is gone on purpose --
+              the tab bar already says "Home", and a 22 pt "Saved" above a search
+              field was two headers for one screen (v3 requirement).
+            */}
             <View className="flex-1">
               <SearchBar value={query} onActivate={() => setSearchActive(true)} />
             </View>
-            {/* Layout switch (REQUIREMENTS-V2 §6 决定 6: 首页顶部图标). One icon
-                that flips between the two modes; the label always names the mode
-                the tap will produce, so a screen reader announces the action. */}
+            {/* Layout switch (REQUIREMENTS-V2 §6 decision 6). One icon that flips
+                between the two modes; the label always names the mode the tap will
+                produce, so a screen reader announces the action. */}
             <IconButton
               icon={feedLayout === "list" ? "grid-outline" : "list-outline"}
               label={feedLayout === "list" ? t.feed.switchToGrid : t.feed.switchToList}
@@ -832,12 +977,6 @@ export default function FeedScreen() {
                 }}
               />
             ) : null}
-            <IconButton
-              icon="settings-outline"
-              label={t.feed.settingsA11y}
-              size={22}
-              onPress={() => router.push("/settings")}
-            />
           </>
         )}
       </View>
@@ -990,6 +1129,37 @@ export default function FeedScreen() {
           />
         </View>
       ) : null}
+
+      <QuickActionSheet
+        visible={menuFor !== null}
+        title={menuFor === null ? "" : displayTitle(menuFor)}
+        subtitle={
+          menuFor === null
+            ? undefined
+            : platformLabel(menuFor.platform, platformDefs) + " · " + relativeTime(menuFor.savedAt)
+        }
+        actions={menuFor === null ? [] : menuActions(menuFor)}
+        onClose={() => setMenuFor(null)}
+      />
+
+      <FolderPicker
+        visible={menuPickerOpen}
+        initialSelectedIds={[]}
+        hint={t.folders.addHint}
+        confirmLabel={t.menu.done}
+        onClose={() => setMenuPickerOpen(false)}
+        onConfirm={(folderIds) => {
+          void (async () => {
+            if (menuFor !== null && folderIds.length > 0) {
+              await addItemsToFolders(folderIds, [menuFor.id]);
+              await load({ silent: true });
+            }
+            setMenuPickerOpen(false);
+            setMenuFor(null);
+          })();
+          return Promise.resolve(true);
+        }}
+      />
 
       <FolderNameDialog
         visible={folderDialogOpen}
