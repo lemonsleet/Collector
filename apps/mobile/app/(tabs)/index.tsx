@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import * as Clipboard from "expo-clipboard";
 import {
   ActivityIndicator,
+  AppState,
   BackHandler,
   FlatList,
   Keyboard,
@@ -356,13 +357,38 @@ export default function FeedScreen() {
     [load, show, tagsByItem],
   );
 
-  // Refresh on every focus so a key saved in P7 is reflected on the way back,
-  // and so a category created on the manage page shows up in the chips.
+  /**
+   * Re-read the feed whenever this screen is looked at.
+   *
+   * The change bus already reloads on a write, but it only helps if the write and
+   * the subscriber are both alive at the same moment. A share that arrives while the
+   * app is backgrounded, or while another route is on top, can therefore land in
+   * SQLite with the Feed never re-reading it -- the reported symptom was "I shared
+   * something and it is not in the list" (it was, the list was just stale).
+   *
+   * Two triggers, because they cover different gaps:
+   *  - focus: coming back from a detail page, a category, or a tab switch;
+   *  - AppState `active`: resuming from the background, which does NOT re-fire
+   *    focus for the tab that was already selected.
+   *
+   * `silent` keeps the current rows on screen while the read runs, so this is a
+   * refresh, never a flash of skeletons.
+   */
   useFocusEffect(
     useCallback(() => {
       void refreshFolders();
-    }, [refreshFolders]),
+      void load({ silent: true });
+    }, [load, refreshFolders]),
   );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active") {
+        void load({ silent: true });
+      }
+    });
+    return () => subscription.remove();
+  }, [load]);
 
   // A category deleted elsewhere must not leave the feed filtered by an id that
   // no longer has a chip; once the list is known, drop the stale filter.

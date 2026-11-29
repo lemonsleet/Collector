@@ -62,3 +62,9 @@ apps/mobile/android/build*.log
 # 调试产物
 .tsc*.txt
 .check.ps1
+
+# 真机验证截图与本地 APK（验证过程用，不入库）
+/*.apk
+shot-*.png
+_*.png
+tools/tmp_*.ps1

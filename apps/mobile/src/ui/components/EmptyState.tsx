@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { t } from "../../i18n/copy";
 import { useColors } from "../useColors";
@@ -37,6 +37,17 @@ export function EmptyState({
 }: EmptyStateProps) {
   const colors = useColors();
   const [helpOpen, setHelpOpen] = useState(false);
+  const { height: windowHeight, fontScale } = useWindowDimensions();
+
+  /**
+   * The help text is four lines of instructions at the default font size, but it
+   * is a ScrollView body inside a centred dialog. A fixed 260pt cap was tuned
+   * for a 2400px phone at 1.0x; at a 2.0x system font scale the same text needs
+   * roughly twice the height, and on a short screen 260pt plus the title and the
+   * button no longer fit inside the dialog. Scale the cap with both the window
+   * and the font scale, and keep a floor so it never collapses to a sliver.
+   */
+  const helpMaxHeight = Math.max(180, Math.min(260 * fontScale, windowHeight * 0.5));
 
   return (
     <View
@@ -100,18 +111,21 @@ export function EmptyState({
               onPress={() => setHelpOpen(false)}
               className="absolute inset-0 bg-overlay"
             />
-            <View className="rounded-xl bg-surface p-5">
+            <View
+              className="rounded-xl bg-surface p-5"
+              style={{ maxHeight: windowHeight * 0.85 }}
+            >
               <Text className="text-heading text-ink" accessibilityRole="header">
                 {collapsible.label}
               </Text>
-              <ScrollView style={{ maxHeight: 260 }} className="mt-3">
+              <ScrollView style={{ maxHeight: helpMaxHeight }} className="mt-3">
                 <Text className="text-body text-ink-muted">{collapsible.content}</Text>
               </ScrollView>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t.common.gotIt}
                 onPress={() => setHelpOpen(false)}
-                className="mt-4 h-11 items-center justify-center rounded-md bg-accent active:bg-accent-pressed"
+                className="mt-4 min-h-11 items-center justify-center rounded-md bg-accent px-4 py-2.5 active:bg-accent-pressed"
               >
                 <Text className="text-label" style={{ color: colors.inkInverse }}>
                   {t.common.gotIt}

@@ -3,6 +3,7 @@ import { useShareIntentContext } from "expo-share-intent";
 import { useCallback, useEffect, useRef } from "react";
 
 import { ingest } from "../data/ingest";
+import { useFeedStore } from "../state/feedStore";
 import { t } from "../i18n/copy";
 import { toSharePayload, type SharePayload } from "../platform/shareIntent";
 import { error, success, warning } from "./haptics";
@@ -30,6 +31,19 @@ export function ShareIntentBridge() {
       try {
         const result = await ingest(payload.input);
         resetShareIntent();
+        /*
+         * Refresh the Feed explicitly instead of relying on the change bus alone.
+         *
+         * The bus does fire (insertNew notifies), but it is a best-effort signal: it
+         * only updates a list that is already mounted and listening, and a share that
+         * arrives while the app is launching -- or while another route is on top --
+         * could land in SQLite with nothing re-reading it. That is the reported
+         * "shared it, toast said saved, but the list is empty" case. This await makes
+         * the refresh part of the save, so the toast and the row appear together.
+         */
+        if (!result.duplicated) {
+          await useFeedStore.getState().load({ silent: true });
+        }
         if (result.duplicated) {
           warning();
           show({
