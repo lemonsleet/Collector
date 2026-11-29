@@ -13,10 +13,12 @@ import {
 } from "../../../src/data/folderRepo";
 import {
   archiveItem,
+  favoriteItem,
   getById,
   restore,
   softDelete,
   unarchiveItem,
+  unfavoriteItem,
   updateMeta,
   updateNotes,
 } from "../../../src/data/itemRepo";
@@ -43,7 +45,6 @@ import { hitSlop, layout } from "../../../src/ui/tokens";
 import { useToast } from "../../../src/ui/toast";
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
-
 
 /**
  * P4b item edit (REQUIREMENTS-V2 section 2.3).
@@ -294,6 +295,33 @@ export default function ItemEditScreen() {
     [item, loadRelations, show],
   );
 
+  /** The star (schema v5); separate from the archive switch below it. */
+  const onToggleFavorite = useCallback(async (): Promise<void> => {
+    if (item === null || busy) {
+      return;
+    }
+    const starred = item.favoritedAt !== null;
+    setBusy(true);
+    try {
+      if (starred) {
+        await unfavoriteItem(item.id);
+      } else {
+        await favoriteItem(item.id);
+      }
+      hapticSuccess();
+      const next = await getById(item.id);
+      setItem(next);
+    } catch {
+      hapticError();
+      show({
+        kind: "failed",
+        text: starred ? t.menu.unfavoriteFailed : t.menu.favoriteFailed,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, item, show]);
+
   const onToggleArchive = useCallback(async (): Promise<void> => {
     if (item === null || busy) {
       return;
@@ -432,10 +460,7 @@ export default function ItemEditScreen() {
 
   const header = (
     <View className="bg-canvas" style={{ paddingTop: insets.top }}>
-      <View
-        className="flex-row items-center px-4"
-        style={{ height: layout.headerHeight }}
-      >
+      <View className="flex-row items-center px-4" style={{ height: layout.headerHeight }}>
         <Text className="flex-1 text-title text-ink" accessibilityRole="header">
           {t.edit.title}
         </Text>
@@ -481,6 +506,7 @@ export default function ItemEditScreen() {
   }
 
   const archived = item.archivedAt !== null;
+  const favorited = item.favoritedAt !== null;
   const folderSummary =
     itemFolders.length === 0
       ? t.folders.notInFolder
@@ -559,6 +585,14 @@ export default function ItemEditScreen() {
         <View className="overflow-hidden rounded-xl border border-line bg-surface">
           <SettingsRow
             variant="toggle"
+            label={t.menu.favorite}
+            description={t.edit.favoriteDescription}
+            toggle={{ value: favorited, onChange: () => void onToggleFavorite() }}
+            disabled={busy}
+            bordered
+          />
+          <SettingsRow
+            variant="toggle"
             label={t.edit.archiveToggle}
             description={t.edit.archiveToggleDescription}
             toggle={{ value: archived, onChange: () => void onToggleArchive() }}
@@ -604,9 +638,7 @@ export default function ItemEditScreen() {
           >
             <Text className="text-label text-danger">{t.edit.deleteAction}</Text>
           </Pressable>
-          <Text className="mt-2 text-center text-meta text-ink-subtle">
-            {t.edit.deleteHint}
-          </Text>
+          <Text className="mt-2 text-center text-meta text-ink-subtle">{t.edit.deleteHint}</Text>
         </View>
       </ScrollView>
 
@@ -628,4 +660,3 @@ export default function ItemEditScreen() {
     </View>
   );
 }
-

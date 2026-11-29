@@ -1,8 +1,10 @@
 import { canonicalizeUrl, extractUrlFromShareText, type Platform } from "@collector/core";
 import BottomSheet, {
   BottomSheetBackdrop,
+  BottomSheetFooter,
   BottomSheetScrollView,
   type BottomSheetBackdropProps,
+  type BottomSheetFooterProps,
 } from "@gorhom/bottom-sheet";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Clipboard from "expo-clipboard";
@@ -366,6 +368,51 @@ export default function SaveScreen() {
     [colors.overlay, requestClose],
   );
 
+  /**
+   * The action row, as the sheet's own footer.
+   *
+   * `BottomSheetFooter` is positioned by the library against the sheet's animated
+   * position, so it rides above the keyboard and can never be scrolled away --
+   * which is exactly what the two buttons need. It is deliberately NOT inside the
+   * scroll view any more: with dynamic sizing the sheet is sized from its content,
+   * and a footer inside that content was being clipped once the content hit the
+   * ceiling (the reported symptom: the buttons simply were not there).
+   */
+  const renderFooter = useCallback(
+    (props: BottomSheetFooterProps) => (
+      <BottomSheetFooter {...props} bottomInset={insets.bottom}>
+        <View
+          className="bg-surface"
+          style={{
+            paddingHorizontal: layout.pagePadding,
+            paddingTop: 12,
+            paddingBottom: insets.bottom + 16,
+          }}
+        >
+          <View className="flex-row gap-3">
+            <View className="flex-1">
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  tap();
+                  requestClose();
+                }}
+              >
+                {t.common.cancel}
+              </Button>
+            </View>
+            <View className="flex-1">
+              <Button onPress={() => void onSave()} disabled={!canSave} loading={saving}>
+                {saving ? t.common.saving : t.common.save}
+              </Button>
+            </View>
+          </View>
+        </View>
+      </BottomSheetFooter>
+    ),
+    [canSave, insets.bottom, onSave, requestClose, saving],
+  );
+
   return (
     <View className="flex-1" accessibilityViewIsModal>
       <BottomSheet
@@ -400,137 +447,107 @@ export default function SaveScreen() {
         }}
         handleIndicatorStyle={{ backgroundColor: colors.line, width: 36, height: 4 }}
         onChange={handleChange}
+        footerComponent={renderFooter}
       >
-        {/* Content scrolls; the action row is a fixed footer so it can never be
-            scrolled out of reach or buried under the keyboard.
-
-            Neither of these is `flex: 1` any more: dynamic sizing measures the
-            content, and a flex child would report "fill the available space"
-            instead of its real height, which is what produced the dead gap. */}
-        <View>
-          <BottomSheetScrollView
-            contentContainerStyle={{
-              paddingHorizontal: layout.pagePadding,
-              paddingBottom: 16,
-            }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {offline ? (
-              <View className="mt-2 overflow-hidden rounded-md">
-                <OfflineBanner variant="offline" text={t.save.offlineBanner} />
-              </View>
-            ) : null}
-
-            <Text className="mt-2 text-heading text-ink" accessibilityRole="header">
-              {t.save.title}
-            </Text>
-
-            <View className="mt-4">
-              <TextField
-                variant="multiline"
-                value={text}
-                onChangeText={(value) => {
-                  setText(value);
-                  setDuplicateId(null);
-                  setFeedback(null);
-                }}
-                placeholder={t.save.placeholder}
-                inputRef={inputRef}
-                minHeight={96}
-                sheetInput
-                accessibilityLabel={t.save.inputLabel}
-              />
+        {/* Only the scrolling content lives here. The action row is the sheet's
+            `footerComponent` (see below), not a sibling View: with dynamic sizing
+            the library measures THIS subtree to size the sheet, and a footer inside
+            it was measured as part of the scroll content -- past the content ceiling
+            it got clipped, which is why the two buttons disappeared. */}
+        <BottomSheetScrollView
+          contentContainerStyle={{
+            paddingHorizontal: layout.pagePadding,
+            paddingBottom: 16,
+          }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {offline ? (
+            <View className="mt-2 overflow-hidden rounded-md">
+              <OfflineBanner variant="offline" text={t.save.offlineBanner} />
             </View>
+          ) : null}
 
-            {/* asChild keeps this row's own layout while reusing the button's
-              press/semantics contract (Slot merges the classNames). */}
-            <Button
-              variant="link"
-              size="none"
-              asChild
-              hitSlop={hitSlop}
-              onPress={() => void onReadClipboard()}
-            >
-              <Pressable
-                accessibilityRole="button"
-                className="mt-2 h-11 flex-row items-center self-start"
-              >
-                <Ionicons name="clipboard-outline" size={20} color={colors.accent} />
-                <Text className="ml-2 text-label text-accent">{t.save.readClipboard}</Text>
-              </Pressable>
-            </Button>
+          <Text className="mt-2 text-heading text-ink" accessibilityRole="header">
+            {t.save.title}
+          </Text>
 
-            {preview !== null ? (
-              <View className="mt-2 h-5 flex-row items-center">
-                <PlatformChip platform={preview.platform} />
-                <Text className="ml-2 flex-1 text-meta text-ink-subtle" numberOfLines={1}>
-                  {shortUrl(preview.canonical)}
-                </Text>
-              </View>
-            ) : null}
-
-            {feedback !== null ? (
-              <View
-                className={
-                  "mt-2 rounded-md p-3 " +
-                  (feedback.tone === "error" ? "bg-danger-soft" : "bg-sunken")
-                }
-                accessibilityLiveRegion="polite"
-              >
-                <View className="flex-row items-center">
-                  <Text
-                    className={
-                      "flex-1 text-meta " +
-                      (feedback.tone === "error" ? "text-danger" : "text-ink-muted")
-                    }
-                  >
-                    {feedback.text}
-                  </Text>
-                  {feedback.action !== undefined ? (
-                    <Button
-                      variant="link"
-                      size="none"
-                      className="ml-2"
-                      hitSlop={hitSlop}
-                      onPress={runFeedbackAction}
-                    >
-                      {feedbackActionLabel(feedback)}
-                    </Button>
-                  ) : null}
-                </View>
-              </View>
-            ) : null}
-          </BottomSheetScrollView>
-
-          <View
-            className="bg-surface"
-            style={{
-              paddingHorizontal: layout.pagePadding,
-              paddingTop: 12,
-              paddingBottom: insets.bottom + 16,
-            }}
-          >
-            <View className="flex-row gap-3">
-              <View className="flex-1">
-                <Button
-                  variant="secondary"
-                  onPress={() => {
-                    tap();
-                    requestClose();
-                  }}
-                >
-                  {t.common.cancel}
-                </Button>
-              </View>
-              <View className="flex-1">
-                <Button onPress={() => void onSave()} disabled={!canSave} loading={saving}>
-                  {saving ? t.common.saving : t.common.save}
-                </Button>
-              </View>
-            </View>
+          <View className="mt-4">
+            <TextField
+              variant="multiline"
+              value={text}
+              onChangeText={(value) => {
+                setText(value);
+                setDuplicateId(null);
+                setFeedback(null);
+              }}
+              placeholder={t.save.placeholder}
+              inputRef={inputRef}
+              minHeight={96}
+              sheetInput
+              accessibilityLabel={t.save.inputLabel}
+            />
           </View>
-        </View>
+
+          {/* asChild keeps this row's own layout while reusing the button's
+              press/semantics contract (Slot merges the classNames). */}
+          <Button
+            variant="link"
+            size="none"
+            asChild
+            hitSlop={hitSlop}
+            onPress={() => void onReadClipboard()}
+          >
+            <Pressable
+              accessibilityRole="button"
+              className="mt-2 h-11 flex-row items-center self-start"
+            >
+              <Ionicons name="clipboard-outline" size={20} color={colors.accent} />
+              <Text className="ml-2 text-label text-accent">{t.save.readClipboard}</Text>
+            </Pressable>
+          </Button>
+
+          {preview !== null ? (
+            <View className="mt-2 h-5 flex-row items-center">
+              <PlatformChip platform={preview.platform} />
+              <Text className="ml-2 flex-1 text-meta text-ink-subtle" numberOfLines={1}>
+                {shortUrl(preview.canonical)}
+              </Text>
+            </View>
+          ) : null}
+
+          {feedback !== null ? (
+            <View
+              className={
+                "mt-2 rounded-md p-3 " +
+                (feedback.tone === "error" ? "bg-danger-soft" : "bg-sunken")
+              }
+              accessibilityLiveRegion="polite"
+            >
+              <View className="flex-row items-center">
+                <Text
+                  className={
+                    "flex-1 text-meta " +
+                    (feedback.tone === "error" ? "text-danger" : "text-ink-muted")
+                  }
+                >
+                  {feedback.text}
+                </Text>
+                {feedback.action !== undefined ? (
+                  <Button
+                    variant="link"
+                    size="none"
+                    className="ml-2"
+                    hitSlop={hitSlop}
+                    onPress={runFeedbackAction}
+                  >
+                    {feedbackActionLabel(feedback)}
+                  </Button>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+        </BottomSheetScrollView>
       </BottomSheet>
     </View>
   );

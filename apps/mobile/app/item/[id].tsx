@@ -11,10 +11,12 @@ import { subscribeItemsChanged } from "../../src/data/changeBus";
 import { listFoldersForItem, type FolderSummary } from "../../src/data/folderRepo";
 import {
   archiveItem,
+  favoriteItem,
   getById,
   getEnrichError,
   isItemInvalid,
   unarchiveItem,
+  unfavoriteItem,
 } from "../../src/data/itemRepo";
 import { listTagsForItem, type TagSummary } from "../../src/data/tagRepo";
 import { t } from "../../src/i18n/copy";
@@ -241,6 +243,49 @@ export default function ItemDetailScreen() {
     }
   }, [busy, item, show]);
 
+  /**
+   * The star (schema v5), which is NOT archiving.
+   *
+   * These were the same write until 2026-11-29: the toolbar's 收藏 button called
+   * archiveItem(), so tapping it on a freshly shared item made the item leave the
+   * feed -- which reads exactly like "the shared content disappeared". They are two
+   * different decisions (is it in my collection / did I pick it out) on two columns.
+   */
+  const onToggleFavorite = useCallback(async (): Promise<void> => {
+    if (item === null || busy) {
+      return;
+    }
+    const starred = item.favoritedAt !== null;
+    setBusy(true);
+    try {
+      if (starred) {
+        await unfavoriteItem(item.id);
+      } else {
+        await favoriteItem(item.id);
+      }
+      hapticSuccess();
+      const next = await getById(item.id);
+      if (next !== null) {
+        setItem(next);
+      }
+      show({
+        kind: starred ? "already" : "saved",
+        text: starred ? t.menu.unfavoriteDone : t.menu.favoriteDone,
+        durationMs: 1800,
+      });
+    } catch {
+      hapticError();
+      show({
+        kind: "failed",
+        text: starred ? t.menu.unfavoriteFailed : t.menu.favoriteFailed,
+        actionLabel: t.common.retry,
+        onAction: () => void onToggleFavorite(),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, item, show]);
+
   const onToggleArchive = useCallback(async (): Promise<void> => {
     if (item === null || busy) {
       return;
@@ -365,6 +410,7 @@ export default function ItemDetailScreen() {
     item.platform === "youtube" && enrichError !== null && enrichError.startsWith("not_found");
   const canCopyLink = item.platform !== "note" && item.platform !== "image";
   const archived = item.archivedAt !== null;
+  const favorited = item.favoritedAt !== null;
 
   return (
     <View className="flex-1 bg-canvas">
@@ -583,14 +629,13 @@ export default function ItemDetailScreen() {
             onPress={() => void onCopyLink()}
           />
         ) : null}
-        {/* 收藏 is the two-way end of the archive axis: the label names what the
-            tap will DO, so an archived item offers 收藏 and a saved one offers
-            取消收藏. */}
+        {/* 收藏 is the star (schema v5) and does NOT archive: the label names what
+            the tap will DO, so a starred item offers 取消收藏. */}
         <ToolButton
-          icon={archived ? "bookmark-outline" : "bookmark"}
-          label={archived ? t.item.toolSave : t.item.toolUnsave}
+          icon={favorited ? "star" : "star-outline"}
+          label={favorited ? t.menu.unfavorite : t.menu.favorite}
           disabled={busy}
-          onPress={() => void onToggleArchive()}
+          onPress={() => void onToggleFavorite()}
         />
         <ToolButton
           icon="archive-outline"
@@ -616,10 +661,10 @@ export default function ItemDetailScreen() {
         }
         actions={[
           {
-            id: "archive-toggle",
-            label: archived ? t.menu.save : t.menu.unsave,
-            icon: archived ? "bookmark-outline" : "bookmark",
-            onPress: () => void onToggleArchive(),
+            id: "favorite",
+            label: favorited ? t.menu.unfavorite : t.menu.favorite,
+            icon: favorited ? "star" : "star-outline",
+            onPress: () => void onToggleFavorite(),
           },
           {
             id: "archive",
