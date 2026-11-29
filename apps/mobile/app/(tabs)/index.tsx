@@ -68,6 +68,7 @@ import { relativeTime } from "../../src/ui/format";
 import { layout } from "../../src/ui/tokens";
 import { useToast } from "../../src/ui/toast";
 import { useColors } from "../../src/ui/useColors";
+import { useKeyboardHeight } from "../../src/ui/useKeyboardHeight";
 
 /** PRD §7.4 / SCREENS P3: 180 ms debounce, no spinner while a query runs. */
 const SEARCH_DEBOUNCE_MS = 180;
@@ -78,8 +79,10 @@ export default function FeedScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const offline = useIsOffline();
-  const { visible: toastVisible, show } = useToast();
+  const { show } = useToast();
   const colors = useColors();
+  // 0 when closed. See the add button below for why the bottom edge needs it.
+  const keyboardHeight = useKeyboardHeight();
 
   const items = useFeedStore((state) => state.items);
   const status = useFeedStore((state) => state.status);
@@ -747,13 +750,10 @@ export default function FeedScreen() {
         variant="feed"
         title={t.feed.emptyTitle}
         description={t.feed.emptyDescription}
-        actions={[
-          {
-            label: t.fab.label,
-            onPress: () => router.push("/save"),
-            variant: "primary",
-          },
-        ]}
+        // No inline "paste a link" action: the floating button is now always on
+        // screen, and two identical buttons for one action is a choice, not a
+        // convenience. The help line stays -- it teaches a different path.
+        actions={[]}
         collapsible={{
           label: t.feed.shareHelpLabel,
           content: t.feed.shareHelpBody,
@@ -1175,10 +1175,31 @@ export default function FeedScreen() {
         ) : null}
       </View>
 
-      {items.length > 0 && !showError && !selecting ? (
+      {/*
+        The add button is on screen whenever the feed is (owner, 2026-11-29: it
+        "disappears"). Three conditions used to unmount it, and two of them were
+        wrong:
+
+        - items.length > 0 removed it as soon as the collection was empty -- which
+          is exactly when "add something" is the only useful action left. The empty
+          state offers a button of its own, but that one scrolls away with the
+          content; the floating one does not.
+        - toastVisible flipped its bottom between 16 and 76, so it jumped 60pt up
+          and back on every toast. The toast sits at insets.bottom + 84 and the
+          button ends at insets.bottom + 72, so they never overlapped in the first
+          place -- the shift was pure movement with nothing to avoid.
+        - The software keyboard covered it. Edge-to-edge means the window no longer
+          shrinks for the IME, so a bottom-pinned view stays put and ends up under
+          the keys; it is lifted explicitly instead.
+
+        Selection mode still hides it: the selection bar owns the bottom edge then.
+      */}
+      {!showError && !selecting ? (
         <Fab
           onPress={() => router.push("/save")}
-          bottom={insets.bottom + (toastVisible ? 76 : 16)}
+          bottom={
+            keyboardHeight > 0 ? keyboardHeight + 16 : insets.bottom + 16
+          }
         />
       ) : null}
 

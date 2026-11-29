@@ -24,6 +24,7 @@ import {
 import { layout } from "../../src/ui/tokens";
 import { useToast } from "../../src/ui/toast";
 import { useColors } from "../../src/ui/useColors";
+import { useKeyboardHeight } from "../../src/ui/useKeyboardHeight";
 
 type Dialog =
   { readonly mode: "create" } | { readonly mode: "rename"; readonly tag: TagSummary } | null;
@@ -43,6 +44,7 @@ export default function TagsScreen() {
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { show } = useToast();
+  const keyboardHeight = useKeyboardHeight();
 
   const [tags, setTags] = useState<TagSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -280,9 +282,12 @@ export default function TagsScreen() {
         </ScrollView>
       )}
 
+      {/* Lifted above the keyboard: edge-to-edge means the window does not shrink
+          for the IME, so a bottom-pinned button would sit under the keys while
+          the user is typing in the search field. */}
       <Fab
         onPress={() => setDialog({ mode: "create" })}
-        bottom={insets.bottom + 16}
+        bottom={keyboardHeight > 0 ? keyboardHeight + 16 : insets.bottom + 16}
         label={t.tags.newAction}
       />
 
