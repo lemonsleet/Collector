@@ -10,8 +10,8 @@
 |---|---|
 | 待修复 | 2 |
 | 修复中 | 0 |
-| 已修复 | 17 |
-| **合计** | **19** |
+| 已修复 | 20 |
+| **合计** | **22** |
 
 ---
 
@@ -259,6 +259,64 @@
 **验证**：真机打开首页卡片 `⋯`，面板只剩一个「收藏」和一个「归档」，与详情页工具栏一致。
 
 ---
+### BUG-020 · 编辑页的输入法挡住备注输入框
+
+**反馈**：2026-11-29 主人报告「编辑页的输入法会挡住备注输入框（针对这种输入框和输入法兼容问题，你应该有个统一的解决方案，不然每次再遇到都是一个bug）」。
+
+**原因**：不是「备注框漏了处理」，是整个 Android 端都没有任何键盘处理，而端到端（edge-to-edge）让「照抄 iOS 的做法」必然失效：
+
+- `targetSdk >= 35` 强制端到端，IME 弹出时**窗口不再缩高**（实测 `dumpsys window` 里 frame 始终是 `[0,0][1080,2400]`，`sim={adjust=resize}` 只是名义上的）；
+- RN 的 ScrollView 因此不会自动把聚焦的输入框滚进可视区——输入框在（没变过的）滚动范围内，它「认为」不需要滚；
+- `KeyboardAvoidingView` 同样无效：它靠布局帧变化算偏移，而帧根本不变。三个弹层（`FolderPicker` / `TagPicker` / `FolderNameDialog`）只在 iOS 传了 `behavior`，正是这个原因。
+
+另外 RN 自带的 `scrollResponderScrollNativeHandleToKeyboard()` 在这里也算错位置：它用 `Keyboard.metrics().screenY` 当键盘顶，而端到端下 `ReactRootView` 上报的 screenY 就是整个窗口高度，算出来的重叠量是错的（第一版实现用了它，实测只滚了一小段，备注框仍在键盘下面）。
+
+**修复**：**统一方案**，不是逐个页面打补丁：
+
+- 新增 `src/ui/components/KeyboardAwareScrollView.tsx`（已进 barrel）：IME 打开时按键盘高度加内容底 padding；聚焦时用 `measureInWindow` 量出输入框底边与键盘顶的真实重叠量，`scrollTo` 精确滚动；聚焦后 450ms 内反复校正，覆盖「Android 先发 keyboardDidShow 再定高」的时序。
+- 新增 `src/ui/keyboardFocus.ts`：一个极小的焦点总线。`TextField` 在 `onFocus` 里自动上报，**新表单不需要接线**——只要用 `TextField` + `KeyboardAwareScrollView` 就自动具备。
+- 编辑页改用 `KeyboardAwareScrollView`。
+- 弹层类输入（`/save`）继续用 `@gorhom/bottom-sheet` 自带的键盘属性 + `BottomSheetTextInput`，那条路径本来就对。
+
+**验证**：真机（1080x2400）确认备注框完整停在键盘上方；标题框（表单第一个输入框，IME 高度尚未确定）同样正确避让。
+
+---
+
+### BUG-021 · 开了自动整理，分享过来却不整理
+
+**反馈**：2026-11-29 主人报告「设置中开了自动整理后分享内容过来却并没有自动整理」。
+
+**原因**：开关存的是一个**没人在读的布尔**。
+
+`onToggleAutoOrganize` 调 `writeSendToProvider(true)`，值确实写进了安全存储。但 `summarizeItem()` 的第一道门是 `readApiKey() === null` → 返回 `{kind:"skipped", reason:"not_configured"}`。而**全仓库没有任何地方调用 `writeApiKey()`**：AI 配置页在决定 4（「不暴露服务商与 Key」）里被删除时，唯一会写 Key 的入口一起没了，`KeyInput` 组件还留在 barrel 里但零调用点。
+
+所以自动整理在真机上从来没有生效过——不是网络问题，不是模型问题，是根本没 Key。
+
+**修复**（方案 A，主人 2026-11-29 选定）：Key 不进 APK、不进 git，由构建期 `.env` 注入一次。
+
+- 新增 `src/platform/aiKeyProvision.ts`：读 `EXPO_PUBLIC_DEEPSEEK_API_KEY`，首启时若设备安全存储里没有 Key 就写一次，**已存在则永不覆盖**。
+- `app/_layout.tsx` 在启动恢复队列之前调用它，这样「有没有 Key」的判断看到的是最新状态。
+- 新增 `apps/mobile/.env.example`（唯一被跟踪的形状文件），`.env` 走已有 gitignore 规则。
+- 无 Key 的构建（不带 `.env`）在设置页显示「这个安装包里没有 AI Key，所以只保存、不生成摘要」并禁用开关——不再给用户一个点了没用的开关。
+
+**已知取舍**：`EXPO_PUBLIC_*` 会被 Babel 内联进 JS bundle，Key 因此可从 APK 里提取。这和「密钥只进设备安全存储」有张力，是主人知情选择的结果；换来的是不需要额外的手动步骤，且没有把 Key 写进 git。
+
+**验证**：真机分享一条 B站 链接（`BV1GJ411x7h7`），首页计数 13→14，打开详情页已有 AI 摘要（「索尼音乐中国发布的 Rick Astley 歌曲…」），确认自动整理真的跑了。
+
+---
+
+### BUG-022 · toast 挡住吸底工具栏的按钮
+
+**反馈**：2026-11-29 主人报告「toast提示靠上一点，容易挡住按钮」。
+
+**原因**：toast 的 `bottom` 写死成 `insets.bottom + 16`，是给「页面底部什么都没有」的情况定的。但详情页和编辑页有 76pt 高的吸底工具栏，toast 正好压在工具栏那一排按钮上，弹出的几秒里点不到「收藏 / 归档 / 编辑」。
+
+**修复**：`BOTTOM_OFFSET` 从 16 提到 84，抬到吸底工具栏之上。首页的悬浮按钮另有一处联动（toast 可见时 `bottom` 从 16 变 76），两者现在不会互相压。
+
+**验证**：真机在详情页点「收藏」，toast 停在工具栏上方的空白里，工具栏六个按钮全部可见可点。
+
+---
+
 ## 状态流转约定
 
 | 从 | 到 | 触发 |

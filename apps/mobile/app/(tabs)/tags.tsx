@@ -11,8 +11,8 @@ import { t } from "../../src/i18n/copy";
 import {
   EmptyState,
   ErrorState,
+  Fab,
   FolderNameDialog,
-  IconButton,
   SkeletonCard,
 } from "../../src/ui/components";
 import {
@@ -162,19 +162,14 @@ export default function TagsScreen() {
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
       {/*
-        Tab root, so no back button. Title + a create button; the search field
-        sits under it and stays open (a tag list is a pure list, nothing else
-        needs the vertical space).
+        Tab root, so no back button. Title only; creating a tag is the same
+        floating button the Categories tab uses (owner, 2026-11-29: the two list
+        tabs must not offer the same action in two different places).
       */}
       <View className="flex-row items-center px-4" style={{ height: layout.headerHeight }}>
         <Text className="flex-1 text-title text-ink" accessibilityRole="header">
           {t.tags.title}
         </Text>
-        <IconButton
-          icon="add"
-          label={t.tags.newAction}
-          onPress={() => setDialog({ mode: "create" })}
-        />
       </View>
 
       {showSkeleton ? (
@@ -213,7 +208,8 @@ export default function TagsScreen() {
           contentContainerStyle={{
             paddingHorizontal: layout.pagePadding,
             paddingTop: 8,
-            paddingBottom: 32 + insets.bottom,
+            // Room for the floating create button, exactly like Categories.
+            paddingBottom: 24 + insets.bottom + layout.fabClearance,
           }}
         >
           <View className="mb-3 h-11 flex-row items-center rounded-lg bg-sunken px-3">
@@ -283,6 +279,12 @@ export default function TagsScreen() {
           )}
         </ScrollView>
       )}
+
+      <Fab
+        onPress={() => setDialog({ mode: "create" })}
+        bottom={insets.bottom + 16}
+        label={t.tags.newAction}
+      />
 
       <FolderNameDialog
         visible={dialog !== null}

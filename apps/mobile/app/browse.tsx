@@ -6,7 +6,7 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../src/data/changeBus";
-import { getFolder, listItemsInFolderPage } from "../src/data/folderRepo";
+import { addItemsToFolder, getFolder, listItemsInFolderPage } from "../src/data/folderRepo";
 import {
   countByArchiveState,
   favoriteItem,
@@ -22,6 +22,7 @@ import {
   ErrorState,
   IconButton,
   ItemCard,
+  ItemMultiPicker,
   SkeletonCard,
 } from "../src/ui/components";
 import { relativeTime } from "../src/ui/format";
@@ -230,13 +231,78 @@ export default function BrowseScreen() {
     }
   }, [archived, id, kind]);
 
+  /**
+   * "Add from all items" (owner, 2026-11-29): inside one category, the header's
+   * action files existing rows into it. Only categories get it -- Saved and
+   * Archived are not places you file things into, and a tag's membership is
+   * edited on the item itself.
+   */
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerItems, setPickerItems] = useState<Item[]>([]);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [pickerError, setPickerError] = useState<string | null>(null);
+
+  const loadCandidates = useCallback(async (): Promise<void> => {
+    setPickerLoading(true);
+    setPickerError(null);
+    try {
+      // Everything the user can see, newest first: archived rows are not
+      // candidates because filing one into a category would not make it
+      // visible there anyway (the list hides archived rows by default).
+      const page = await listFeedPage({ limit: PAGE_SIZE, filter: { archived: false } });
+      setPickerItems([...page.items]);
+    } catch (cause) {
+      setPickerError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPickerLoading(false);
+    }
+  }, []);
+
+  const openPicker = useCallback((): void => {
+    setPickerOpen(true);
+    void loadCandidates();
+  }, [loadCandidates]);
+
+  const onConfirmPicker = useCallback(
+    async (itemIds: string[]): Promise<boolean> => {
+      if (itemIds.length === 0) {
+        show({ kind: "already", text: t.browse.pickOne });
+        return false;
+      }
+      try {
+        await addItemsToFolder(id, itemIds);
+        selection();
+        show({ kind: "saved", text: t.browse.addFromAllDone(itemIds.length) });
+        setPickerOpen(false);
+        await load();
+        return true;
+      } catch {
+        hapticError();
+        show({
+          kind: "failed",
+          text: t.browse.addFromAllFailed,
+          actionLabel: t.common.retry,
+          onAction: () => void onConfirmPicker(itemIds),
+        });
+        return false;
+      }
+    },
+    [id, load, show],
+  );
+
   const [archivedCount, setArchivedCount] = useState<number | null>(null);
   useFocusEffect(
     useCallback(() => {
+      // Only the folder/tag views still offer the saved <-> archived flip, so
+      // the count is only read for them.
+      if (kind === "saved" || kind === "archived") {
+        setArchivedCount(null);
+        return;
+      }
       void (async () => {
         try {
           const counts = await countByArchiveState();
-          setArchivedCount(kind === "archived" ? counts.saved : counts.archived);
+          setArchivedCount(counts.archived);
         } catch {
           setArchivedCount(null);
         }
@@ -251,24 +317,31 @@ export default function BrowseScreen() {
         <Text className="flex-1 text-heading text-ink" numberOfLines={1} accessibilityRole="header">
           {title}
         </Text>
-        {/* Saved <-> Archived in place: the two are the same list with one flag, and
-            the owner asked for both to be reachable from their own entry point. */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={archived ? t.categories.saved : t.categories.archived}
-          hitSlop={hitSlop}
-          onPress={() => void switchArchive()}
-          className="min-h-11 flex-row items-center px-2 active:opacity-70"
-        >
-          <Ionicons
-            name={archived ? "bookmark-outline" : "archive-outline"}
-            size={iconSize.md}
-            color={colors.accent}
-          />
-          {archivedCount !== null ? (
-            <Text className="ml-1 text-meta text-ink-subtle">{archivedCount}</Text>
-          ) : null}
-        </Pressable>
+        {/* Owner, 2026-11-29: the saved <-> archived flip is gone from the Saved and
+            Archived pages -- the same list reachable from Categories, with a button
+            whose meaning was not obvious. It stays on a category and a tag, where
+            the flip is the only way to see their archived rows. */}
+        {kind === "folder" ? (
+          <IconButton icon="add" label={t.browse.addFromAll} onPress={openPicker} />
+        ) : null}
+        {kind === "folder" || kind === "tag" ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={archived ? t.categories.saved : t.categories.archived}
+            hitSlop={hitSlop}
+            onPress={() => void switchArchive()}
+            className="min-h-11 flex-row items-center px-2 active:opacity-70"
+          >
+            <Ionicons
+              name={archived ? "bookmark-outline" : "archive-outline"}
+              size={iconSize.md}
+              color={colors.accent}
+            />
+            {archivedCount !== null ? (
+              <Text className="ml-1 text-meta text-ink-subtle">{archivedCount}</Text>
+            ) : null}
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -374,6 +447,18 @@ export default function BrowseScreen() {
         {items.length > 0 ? " · " + relativeTime(items[0]?.savedAt ?? Date.now()) : ""}
       </Text>
       <View style={{ flex: 1 }}>{body}</View>
+      {kind === "folder" ? (
+        <ItemMultiPicker
+          visible={pickerOpen}
+          items={pickerItems}
+          loading={pickerLoading}
+          error={pickerError}
+          existingIds={items.map((item) => item.id)}
+          onClose={() => setPickerOpen(false)}
+          onRetry={() => void loadCandidates()}
+          onConfirm={onConfirmPicker}
+        />
+      ) : null}
     </View>
   );
 }

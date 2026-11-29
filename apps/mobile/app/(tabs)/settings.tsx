@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { exportBackup } from "../../src/data/export";
 import { enqueuePendingSummaries } from "../../src/data/ingest";
 import { t } from "../../src/i18n/copy";
+import { hasProvisionedKey } from "../../src/platform/aiKeyProvision";
 import { writeSendToProvider } from "../../src/platform/secureStore";
 import { useAiConfigStore } from "../../src/state/aiStore";
 import { useLocaleStore, type LocalePreference } from "../../src/state/localeStore";
@@ -38,8 +39,17 @@ export default function SettingsScreen() {
   const { show } = useToast();
 
   const sendToProvider = useAiConfigStore((state) => state.sendToProvider);
+  const configured = useAiConfigStore((state) => state.configured);
   const failure = useAiConfigStore((state) => state.failure);
   const refresh = useAiConfigStore((state) => state.refresh);
+
+  /**
+   * A build without a key cannot summarize no matter where the switch is, so the
+   * row says so instead of pretending (BUG-020). The check is the build-time seed
+   * plus what is actually on the phone: a key seeded by an earlier build still
+   * counts, because provisioning only ever adds one.
+   */
+  const noKeyAvailable = configured === false && !hasProvisionedKey();
 
   const themeMode = useThemeStore((state) => state.mode);
   const setThemeMode = useThemeStore((state) => state.setMode);
@@ -217,10 +227,14 @@ export default function SettingsScreen() {
             label={t.settings.autoOrganize}
             description={t.settings.autoOrganizeDescription}
             toggle={{ value: sendToProvider, onChange: (next) => void onToggleAutoOrganize(next) }}
-            disabled={togglePending}
+            disabled={togglePending || noKeyAvailable}
           />
         </View>
-        <Text className="mt-2 text-meta text-ink-subtle">{t.settings.autoOrganizeHint}</Text>
+        {noKeyAvailable ? (
+          <Text className="mt-2 text-meta text-ink-subtle">{t.settings.autoOrganizeNoKey}</Text>
+        ) : (
+          <Text className="mt-2 text-meta text-ink-subtle">{t.settings.autoOrganizeHint}</Text>
+        )}
         {failure !== null ? (
           <Pressable
             accessibilityRole="button"

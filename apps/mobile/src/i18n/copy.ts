@@ -70,6 +70,8 @@ const en = {
     dismissA11y: "Dismiss",
     gotIt: "Got it",
     busyLabel: (label: string) => label + ", working",
+    confirm: "Confirm",
+    confirmCount: (n: number) => "Add " + String(n) + " items",
   },
   platform: {
     bilibili: "Bilibili",
@@ -367,6 +369,8 @@ const en = {
     autoOrganize: "Auto-organize",
     autoOrganizeDescription: "Summarize automatically after saving",
     autoOrganizeHint: "When off, items are saved without a summary.",
+    autoOrganizeNoKey:
+      "This build has no AI key, so items are saved without a summary. Ask for a build with the key to turn this on.",
     autoOrganizeSaveFailed: "Could not save the setting",
     languageSection: "Language",
     languageRow: "Language",
@@ -551,6 +555,13 @@ const en = {
 
   browse: {
     count: (n: number) => String(n) + " items",
+    addFromAll: "Add from all items",
+    addFromAllHint: "Pick items from the whole list and file them here.",
+    addFromAllEmpty: "No items left to add",
+    addFromAllEmptyHint: "Everything in the list is already in this category.",
+    addFromAllFailed: "Could not add the items",
+    addFromAllDone: (n: number) => "Added " + String(n) + " items",
+    pickOne: "Pick at least one item",
   },
 };
 
@@ -576,6 +587,8 @@ const zh: Copy = {
     dismissA11y: "关闭提示",
     gotIt: "知道了",
     busyLabel: (label: string) => label + "，处理中",
+    confirm: "确认",
+    confirmCount: (n: number) => "添加 " + String(n) + " 条",
   },
   /**
    * Platform display names, keyed by registry id (ARCHITECTURE §3.6). A missing
@@ -876,6 +889,7 @@ const zh: Copy = {
     autoOrganize: "自动整理",
     autoOrganizeDescription: "保存后自动生成摘要",
     autoOrganizeHint: "关闭后只保存，不生成摘要。",
+    autoOrganizeNoKey: "这个安装包里没有 AI Key，所以只保存、不生成摘要。需要带 Key 的安装包才能开启。",
     autoOrganizeSaveFailed: "设置没保存成功",
     languageSection: "语言",
     languageRow: "语言",
@@ -1059,6 +1073,13 @@ const zh: Copy = {
 
   browse: {
     count: (n: number) => String(n) + " 条",
+    addFromAll: "从全部内容添加",
+    addFromAllHint: "从全部内容里挑选，加入这个分类。",
+    addFromAllEmpty: "没有可添加的内容",
+    addFromAllEmptyHint: "列表里的内容都已经在这个分类里了。",
+    addFromAllFailed: "添加没成功",
+    addFromAllDone: (n: number) => "已添加 " + String(n) + " 条",
+    pickOne: "至少选一条内容",
   },
 };
 

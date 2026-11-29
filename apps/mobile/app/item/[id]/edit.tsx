@@ -29,6 +29,7 @@ import { useAiConfigStore } from "../../../src/state/aiStore";
 import {
   ErrorState,
   FolderPicker,
+  KeyboardAwareScrollView,
   SectionHeader,
   SettingsRow,
   SkeletonCard,
@@ -517,14 +518,10 @@ export default function ItemEditScreen() {
   return (
     <View className="flex-1 bg-canvas">
       {header}
-      <ScrollView
+      <KeyboardAwareScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{
-          paddingHorizontal: layout.pagePadding,
-          paddingBottom: 32 + insets.bottom,
-        }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        bottomInset={32 + insets.bottom}
+        contentContainerStyle={{ paddingHorizontal: layout.pagePadding }}
       >
         <SectionHeader title={t.edit.titleSection} className="mt-2" />
         <TextField
@@ -640,7 +637,7 @@ export default function ItemEditScreen() {
           </Pressable>
           <Text className="mt-2 text-center text-meta text-ink-subtle">{t.edit.deleteHint}</Text>
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <FolderPicker
         visible={folderPickerOpen}

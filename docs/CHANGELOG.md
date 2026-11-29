@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### 键盘统一方案与浏览页动作（2026-11-29）
+
+#### Fixed
+- **编辑页输入法挡住输入框**（BUG-020）：根因不是「某个输入框没处理」，而是 Android 端到端（targetSdk 35 强制）之后窗口不再为 IME 缩高，RN 因此**永远不会**把聚焦的输入框滚进可视区，`KeyboardAvoidingView` 也失效（它监听的是根本不变化的布局帧）。新增 `KeyboardAwareScrollView`（`src/ui/components/`），做两件事：IME 打开时按键盘高度加内容底 padding；聚焦时用 `measureInWindow` 量出输入框与键盘顶的真实重叠量并精确滚动。配套 `src/ui/keyboardFocus.ts` 焦点总线 + `TextField` 自动上报，新表单不需要额外接线。
+- **开启自动整理后分享内容不整理**（BUG-021）：`writeSendToProvider(true)` 能存，但 `summarizeItem()` 在 `readApiKey() === null` 时直接返回 `skipped/not_configured`，而**没有任何代码路径写入过 Key**（AI 配置页已按决定 4 删除）。新增 `src/platform/aiKeyProvision.ts`：首启时若设备无 Key 且构建带 `EXPO_PUBLIC_DEEPSEEK_API_KEY`，写入安全存储一次，之后永不覆盖；无 Key 的构建在设置页明确说明「这个安装包里没有 AI Key」并禁用开关，而不是让用户对着一个假开关。
+- 收藏页/归档页右上角的「收藏 ⇄ 归档」切换按钮移除（对这两个入口没有意义）。
+
+#### Added
+- 分类页（`browse?kind=folder`）右上角常驻「从全部内容添加」：新组件 `ItemMultiPicker`，从全部未归档内容里多选，一次事务写入该分类；已在分类里的行显示为已勾选且不可再点。
+- 标签页的「新建标签」从头部按钮改为与分类页一致的悬浮按钮（`Fab`），两个列表页同一动作只有一种位置。
+
+#### Changed
+- `docs/BUGS.md`：新增 BUG-020 / BUG-021，均为真机验证后置为已修复。
+
 ### 分享刷新与缺陷台账（2026-11-29）
 
 #### Fixed

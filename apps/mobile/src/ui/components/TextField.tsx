@@ -2,6 +2,7 @@ import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { useState, type ComponentRef, type Ref } from "react";
 import { TextInput, View, Text, type TextInputProps, type TextStyle } from "react-native";
 
+import { notifyInputFocus } from "../keyboardFocus";
 import { useColors } from "../useColors";
 
 interface TextFieldProps {
@@ -77,7 +78,10 @@ export function TextField({
           editable={editable}
           autoFocus={autoFocus}
           maxLength={maxLength}
-          onFocus={() => setFocused(true)}
+          onFocus={() => {
+            setFocused(true);
+            notifyInputFocus();
+          }}
           onBlur={() => {
             setFocused(false);
             onBlur?.();
@@ -102,7 +106,10 @@ export function TextField({
           editable={editable}
           autoFocus={autoFocus}
           maxLength={maxLength}
-          onFocus={() => setFocused(true)}
+          onFocus={() => {
+            setFocused(true);
+            notifyInputFocus();
+          }}
           onBlur={() => {
             setFocused(false);
             onBlur?.();

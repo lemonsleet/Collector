@@ -19,6 +19,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { t } from "../i18n/copy";
 import { motion } from "./tokens";
 import { useColors } from "./useColors";
 import { useReduceMotion } from "./useReduceMotion";
@@ -52,6 +53,17 @@ const EASING = Easing.bezier(0.2, 0, 0, 1);
 
 /** Toast enters from translateY(12) with opacity 0 (SPEC 7 whitelist #2). */
 const ENTER_OFFSET = 12;
+
+/**
+ * How far above the safe area the toast sits.
+ *
+ * It used to sit 16 pt up, which is exactly where the detail screen's bottom
+ * toolbar lives: every "saved" toast landed on top of 收藏 / 归档 / 编辑 and
+ * swallowed the taps for five seconds. The bar is 48 pt of content plus its
+ * padding, so the toast clears it with room to spare and still reads as
+ * "attached to the bottom" on screens that have no bar at all.
+ */
+const BOTTOM_OFFSET = 84;
 
 function iconFor(
   kind: ToastKind,
@@ -161,15 +173,36 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {toast !== null ? (
         <View
           pointerEvents="box-none"
-          style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 16, zIndex: 20 }}
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: insets.bottom + BOTTOM_OFFSET,
+            zIndex: 20,
+          }}
         >
           <Animated.View style={animatedStyle}>
-            <View
-              className="mx-4 flex-row items-center rounded-lg bg-ink px-4"
-              accessibilityLiveRegion="polite"
-              accessibilityRole="alert"
+            {/*
+             * Tapping anywhere on the toast dismisses it.
+             *
+             * A toast can sit for five seconds over content the user has already
+             * moved on from, and the only way out used to be waiting. The action
+             * button is a child Pressable, so it still wins the touch when the
+             * tap lands on it -- dismissing and running the action are the same
+             * gesture, in that order.
+             */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={toast.text + ". " + t.common.dismissA11y}
+              onPress={hide}
+              className="mx-4 flex-row items-center rounded-lg bg-ink px-4 active:opacity-90"
             >
-              <View style={{ minHeight: 48 }} className="flex-1 flex-row items-center py-2">
+              <View
+                style={{ minHeight: 48 }}
+                className="flex-1 flex-row items-center py-2"
+                accessibilityLiveRegion="polite"
+                accessibilityRole="alert"
+              >
                 <Ionicons name={iconFor(toast.kind)} size={20} color={colors.inkInverse} />
                 <Text className="ml-2 flex-1 text-label text-ink-inverse" numberOfLines={2}>
                   {toast.text}
@@ -190,7 +223,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   <Text className="text-label text-accent-inverse">{toast.actionLabel}</Text>
                 </Pressable>
               ) : null}
-            </View>
+            </Pressable>
           </Animated.View>
         </View>
       ) : null}

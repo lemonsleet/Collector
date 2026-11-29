@@ -14,6 +14,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { resumeEnrichOnLaunch } from "../src/data/ingest";
+import { provisionApiKeyOnce } from "../src/platform/aiKeyProvision";
+import { useAiConfigStore } from "../src/state/aiStore";
 import { useHapticsStore } from "../src/state/hapticsStore";
 import { useLocaleStore } from "../src/state/localeStore";
 import { useThemeStore } from "../src/state/themeStore";
@@ -51,7 +53,17 @@ function RootStack() {
   // still pending/running when the app last died. Fire-and-forget: browsing must
   // never wait for it, and the queue is serial.
   useEffect(() => {
-    resumeEnrichOnLaunch();
+    // Seed the AI key before the recovery sweep, which decides whether to queue
+    // summaries by asking whether a key exists. Seeding is a one-time write and
+    // a no-op on a build without a seed or on a phone that already has a key.
+    void provisionApiKeyOnce().then((seeded) => {
+      if (seeded) {
+        // A fresh key means the "off" switch was the only thing keeping items
+        // unorganized; refresh so Settings shows the truth without a re-mount.
+        void useAiConfigStore.getState().refresh();
+      }
+      resumeEnrichOnLaunch();
+    });
     // Hydrate the haptics switch once per launch; until it resolves the helper
     // defaults to on, so the very first tap is never silent by accident.
     void useHapticsStore.getState().refresh();
