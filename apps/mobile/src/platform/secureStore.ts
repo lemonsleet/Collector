@@ -149,6 +149,29 @@ function normalizeThemeMode(raw: string | null | undefined): ThemeMode {
 export async function writeThemeMode(mode: ThemeMode): Promise<void> {
   await writeRaw(THEME_MODE_STORAGE_KEY, mode);
 }
+/**
+ * App-level language preference (owner request, 2026-11-29).
+ *
+ * Same shape as the theme: "system" follows the phone, the other two pin it. The
+ * value is a preference, not a locale -- "follow the system" is a real choice the
+ * user can come back to, so it cannot be represented by a missing key.
+ */
+export const LOCALE_PREFERENCE_STORAGE_KEY = "collector.ui.localePreference";
+
+const LOCALE_PREFERENCES: readonly string[] = ["system", "zh", "en"];
+
+export type LocalePreferenceValue = "system" | "zh" | "en";
+
+/** Anything absent, empty or unrecognised reads as "system" (never a broken UI). */
+export async function readLocalePreference(): Promise<LocalePreferenceValue> {
+  const raw = await readRaw(LOCALE_PREFERENCE_STORAGE_KEY);
+  const value = raw?.trim() ?? "";
+  return LOCALE_PREFERENCES.includes(value) ? (value as LocalePreferenceValue) : "system";
+}
+
+export async function writeLocalePreference(preference: LocalePreferenceValue): Promise<void> {
+  await writeRaw(LOCALE_PREFERENCE_STORAGE_KEY, preference);
+}
 
 function describe(cause: unknown): string {
   if (cause instanceof Error) {

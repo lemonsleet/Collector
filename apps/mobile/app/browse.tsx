@@ -1,0 +1,379 @@
+import type { Item } from "@collector/core";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { FlatList, Pressable, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { subscribeItemsChanged } from "../src/data/changeBus";
+import { getFolder, listItemsInFolderPage } from "../src/data/folderRepo";
+import {
+  countByArchiveState,
+  favoriteItem,
+  listFeedPage,
+  listInvalidItemIds,
+  unfavoriteItem,
+} from "../src/data/itemRepo";
+import { getTag, listItemsByTagPage } from "../src/data/tagRepo";
+import { t } from "../src/i18n/copy";
+import { useFeedStore } from "../src/state/feedStore";
+import {
+  EmptyState,
+  ErrorState,
+  IconButton,
+  ItemCard,
+  SkeletonCard,
+} from "../src/ui/components";
+import { relativeTime } from "../src/ui/format";
+import { error as hapticError, selection } from "../src/ui/haptics";
+import { cardState, coverSource, displayDomain, displayTitle } from "../src/ui/itemView";
+import { hitSlop, iconSize, layout } from "../src/ui/tokens";
+import { useToast } from "../src/ui/toast";
+import { useColors } from "../src/ui/useColors";
+
+/** Same page size as the Feed, so every list in the app scrolls identically. */
+const PAGE_SIZE = 50;
+
+/**
+ * The one list screen behind four entry points: a category, a tag, Saved and
+ * Archived.
+ *
+ * Why one screen instead of four: they are the same list over the same rows with a
+ * different WHERE clause, and the app already had four near-copies of it (the feed,
+ * the old archive page, the old folder page, the old tag page) drifting apart. The
+ * route param picks the loader; everything else -- paging, the card, the star, the
+ * empty and error states -- is shared.
+ *
+ * This is also the answer to "tapping a category should open it, not jump back to
+ * the feed and filter it": browsing a category is a place you go, with its own
+ * title and its own back button, and the feed keeps its own state.
+ */
+type BrowseKind = "folder" | "tag" | "saved" | "archived";
+
+export default function BrowseScreen() {
+  const params = useLocalSearchParams<{
+    kind?: string | string[];
+    id?: string | string[];
+    name?: string | string[];
+  }>();
+  const kindParam = Array.isArray(params.kind) ? (params.kind[0] ?? "") : (params.kind ?? "");
+  const id = Array.isArray(params.id) ? (params.id[0] ?? "") : (params.id ?? "");
+  const nameParam = Array.isArray(params.name) ? (params.name[0] ?? "") : (params.name ?? "");
+
+  const kind: BrowseKind =
+    kindParam === "tag" || kindParam === "saved" || kindParam === "archived"
+      ? kindParam
+      : "folder";
+
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const colors = useColors();
+  const { show } = useToast();
+  const loadFeed = useFeedStore((state) => state.load);
+
+  const [title, setTitle] = useState(nameParam);
+  const [items, setItems] = useState<Item[]>([]);
+  const [invalidIds, setInvalidIds] = useState<ReadonlySet<string>>(new Set<string>());
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
+  const [archived, setArchived] = useState(kind === "archived");
+
+  /**
+   * One page of the current view.
+   *
+   * `archived` is read from state, not from `kind`: Saved and Archived are the same
+   * query with one flag flipped, and the screen can flip it (the header action), so
+   * the flag has to be able to change without re-mounting the route.
+   */
+  const loader = useCallback(
+    async (cursor: string | null) => {
+      if (kind === "folder") {
+        return listItemsInFolderPage(id, { limit: PAGE_SIZE, cursor, archived });
+      }
+      if (kind === "tag") {
+        return listItemsByTagPage(id, { limit: PAGE_SIZE, cursor, archived });
+      }
+      return listFeedPage({ limit: PAGE_SIZE, cursor, filter: { archived } });
+    },
+    [archived, id, kind],
+  );
+
+  const load = useCallback(async (): Promise<void> => {
+    try {
+      const [page, resolvedName] = await Promise.all([
+        loader(null),
+        (async (): Promise<string> => {
+          if (kind === "saved") {
+            return t.categories.saved;
+          }
+          if (kind === "archived") {
+            return t.categories.archived;
+          }
+          if (kind === "tag") {
+            const tag = await getTag(id);
+            return tag?.name ?? nameParam;
+          }
+          const folder = await getFolder(id);
+          return folder?.name ?? nameParam;
+        })(),
+      ]);
+      const invalid = await listInvalidItemIds(page.items.map((item) => item.id));
+      setTitle(resolvedName);
+      setItems([...page.items]);
+      setInvalidIds(invalid);
+      setNextCursor(page.nextCursor);
+      setLoadMoreFailed(false);
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setLoading(false);
+    }
+  }, [id, kind, loader, nameParam]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setLoading(true);
+      void load();
+    }, [load]),
+  );
+
+  useEffect(() => subscribeItemsChanged(() => void load()), [load]);
+
+  const loadMore = useCallback(async (): Promise<void> => {
+    if (nextCursor === null || loadingMore) {
+      return;
+    }
+    setLoadingMore(true);
+    setLoadMoreFailed(false);
+    try {
+      const page = await loader(nextCursor);
+      const invalid = await listInvalidItemIds(page.items.map((item) => item.id));
+      setItems((previous) => {
+        const seen = new Set(previous.map((item) => item.id));
+        return [...previous, ...page.items.filter((item) => !seen.has(item.id))];
+      });
+      setInvalidIds((previous) => {
+        const merged = new Set(previous);
+        for (const id of invalid) {
+          merged.add(id);
+        }
+        return merged;
+      });
+      setNextCursor(page.nextCursor);
+    } catch {
+      setLoadMoreFailed(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loader, loadingMore, nextCursor]);
+
+  const goBack = (): void => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/categories");
+    }
+  };
+
+  const toggleFavorite = useCallback(
+    async (item: Item): Promise<void> => {
+      const starred = item.favoritedAt !== null;
+      try {
+        if (starred) {
+          await unfavoriteItem(item.id);
+        } else {
+          await favoriteItem(item.id);
+        }
+        selection();
+        await load();
+        // The feed shows the same rows; keep its copy honest too.
+        void loadFeed({ silent: true });
+      } catch {
+        hapticError();
+        show({
+          kind: "failed",
+          text: starred ? t.menu.unfavoriteFailed : t.menu.favoriteFailed,
+          actionLabel: t.common.retry,
+          onAction: () => void toggleFavorite(item),
+        });
+      }
+    },
+    [load, loadFeed, show],
+  );
+
+  const switchArchive = useCallback(async (): Promise<void> => {
+    const next = !archived;
+    setArchived(next);
+    setLoading(true);
+    try {
+      const page = await (kind === "folder"
+        ? listItemsInFolderPage(id, { limit: PAGE_SIZE, archived: next })
+        : kind === "tag"
+          ? listItemsByTagPage(id, { limit: PAGE_SIZE, archived: next })
+          : listFeedPage({ limit: PAGE_SIZE, filter: { archived: next } }));
+      const invalid = await listInvalidItemIds(page.items.map((item) => item.id));
+      setItems([...page.items]);
+      setInvalidIds(invalid);
+      setNextCursor(page.nextCursor);
+      setError(null);
+      selection();
+    } catch (cause) {
+      setArchived(!next);
+      hapticError();
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setLoading(false);
+    }
+  }, [archived, id, kind]);
+
+  const [archivedCount, setArchivedCount] = useState<number | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      void (async () => {
+        try {
+          const counts = await countByArchiveState();
+          setArchivedCount(kind === "archived" ? counts.saved : counts.archived);
+        } catch {
+          setArchivedCount(null);
+        }
+      })();
+    }, [kind]),
+  );
+
+  const header = (
+    <View className="bg-canvas" style={{ paddingTop: insets.top }}>
+      <View className="flex-row items-center px-2" style={{ height: layout.headerHeight }}>
+        <IconButton icon="chevron-back" label={t.common.back} onPress={goBack} />
+        <Text className="flex-1 text-heading text-ink" numberOfLines={1} accessibilityRole="header">
+          {title}
+        </Text>
+        {/* Saved <-> Archived in place: the two are the same list with one flag, and
+            the owner asked for both to be reachable from their own entry point. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={archived ? t.categories.saved : t.categories.archived}
+          hitSlop={hitSlop}
+          onPress={() => void switchArchive()}
+          className="min-h-11 flex-row items-center px-2 active:opacity-70"
+        >
+          <Ionicons
+            name={archived ? "bookmark-outline" : "archive-outline"}
+            size={iconSize.md}
+            color={colors.accent}
+          />
+          {archivedCount !== null ? (
+            <Text className="ml-1 text-meta text-ink-subtle">{archivedCount}</Text>
+          ) : null}
+        </Pressable>
+      </View>
+    </View>
+  );
+
+  const emptyText = useMemo(() => {
+    if (archived) {
+      return {
+        title: t.archive.emptyTitle,
+        description: t.archive.emptyDescription,
+      };
+    }
+    if (kind === "tag") {
+      return {
+        title: t.tags.emptyItemsTitle,
+        description: t.tags.emptyItemsDescription,
+      };
+    }
+    if (kind === "folder") {
+      return {
+        title: t.folders.emptyTitle,
+        description: t.folders.emptyDescription,
+      };
+    }
+    return { title: t.feed.emptyTitle, description: t.feed.emptyDescription };
+  }, [archived, kind]);
+
+  const body = error !== null ? (
+    <ErrorState
+      variant="full"
+      title={t.errors.dbTitle}
+      reason={t.errors.dbReason}
+      detail={error}
+      retry={{ label: t.common.retry, onPress: () => void load() }}
+    />
+  ) : loading && items.length === 0 ? (
+    <View style={{ paddingHorizontal: layout.pagePadding, paddingTop: 12, gap: 12 }}>
+      <SkeletonCard variant="card" />
+      <SkeletonCard variant="card" />
+    </View>
+  ) : items.length === 0 ? (
+    <EmptyState
+      variant="feed"
+      title={emptyText.title}
+      description={emptyText.description}
+      actions={[]}
+    />
+  ) : (
+    <FlatList
+      data={items}
+      style={{ flex: 1 }}
+      keyExtractor={(item) => item.id}
+      contentContainerStyle={{
+        paddingHorizontal: layout.pagePadding,
+        paddingTop: 8,
+        paddingBottom: insets.bottom + 24,
+      }}
+      ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+      onEndReached={() => void loadMore()}
+      onEndReachedThreshold={0.5}
+      ListFooterComponent={
+        <View className="items-center py-4">
+          {loadMoreFailed ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.feed.loadMoreFailed}
+              hitSlop={hitSlop}
+              onPress={() => void loadMore()}
+            >
+              <Text className="text-meta text-accent">{t.feed.loadMoreFailed}</Text>
+            </Pressable>
+          ) : nextCursor !== null ? (
+            <Text className="text-meta text-ink-subtle">{t.feed.loadingMore}</Text>
+          ) : (
+            <Text className="text-meta text-ink-subtle">{t.feed.noMore}</Text>
+          )}
+        </View>
+      }
+      renderItem={({ item }) => (
+        <ItemCard
+          state={cardState(item)}
+          title={displayTitle(item)}
+          domain={displayDomain(item)}
+          coverUrl={coverSource(item)}
+          platform={item.platform}
+          savedAt={item.savedAt}
+          favorited={item.favoritedAt !== null}
+          invalid={invalidIds.has(item.id)}
+          onToggleFavorite={() => void toggleFavorite(item)}
+          onPress={() => router.push({ pathname: "/item/[id]", params: { id: item.id } })}
+        />
+      )}
+    />
+  );
+
+  return (
+    <View className="flex-1 bg-canvas">
+      {header}
+      <Text
+        style={{ paddingHorizontal: layout.pagePadding, paddingBottom: 4 }}
+        className="text-meta text-ink-subtle"
+      >
+        {t.browse.count(items.length)}
+        {items.length > 0 ? " · " + relativeTime(items[0]?.savedAt ?? Date.now()) : ""}
+      </Text>
+      <View style={{ flex: 1 }}>{body}</View>
+    </View>
+  );
+}

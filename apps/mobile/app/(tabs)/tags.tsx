@@ -8,7 +8,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../../src/data/changeBus";
 import { t } from "../../src/i18n/copy";
-import { useFeedStore } from "../../src/state/feedStore";
 import {
   EmptyState,
   ErrorState,
@@ -44,7 +43,6 @@ export default function TagsScreen() {
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { show } = useToast();
-  const setTag = useFeedStore((state) => state.setTag);
 
   const [tags, setTags] = useState<TagSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -145,8 +143,7 @@ export default function TagsScreen() {
    */
   const openTag = (tag: TagSummary): void => {
     hapticSelection();
-    void setTag(tag.id);
-    router.navigate("/");
+    router.push({ pathname: "/browse", params: { kind: "tag", id: tag.id, name: tag.name } });
   };
 
   const showSkeleton = loading && tags.length === 0;

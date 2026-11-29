@@ -16,7 +16,6 @@ import {
 } from "../../src/data/folderRepo";
 import { countByArchiveState } from "../../src/data/itemRepo";
 import { t } from "../../src/i18n/copy";
-import { useFeedStore } from "../../src/state/feedStore";
 import {
   ActionSheet,
   Button,
@@ -68,8 +67,6 @@ export default function CategoriesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { show } = useToast();
-  const setArchived = useFeedStore((state) => state.setArchived);
-  const setFolder = useFeedStore((state) => state.setFolder);
 
   const [tree, setTree] = useState<FolderTreeNode[]>([]);
   const [counts, setCounts] = useState<{ saved: number; archived: number } | null>(null);
@@ -131,11 +128,14 @@ export default function CategoriesScreen() {
     });
   }, []);
 
+  /**
+   * Every category opens its own list screen (v3 owner request): browsing a
+   * category is a place you go, not a filter you apply to the home feed. The feed
+   * keeps its own scroll position and its own (unfiltered) state.
+   */
   const openSaved = (): void => {
     hapticSelection();
-    void setArchived(false);
-    void setFolder(null);
-    router.navigate("/");
+    router.push({ pathname: "/browse", params: { kind: "saved" } });
   };
 
   /**
@@ -145,14 +145,12 @@ export default function CategoriesScreen() {
    */
   const openArchived = (): void => {
     hapticSelection();
-    void setArchived(true);
-    router.navigate("/");
+    router.push({ pathname: "/browse", params: { kind: "archived" } });
   };
 
   const openFolder = (node: FolderTreeNode): void => {
     hapticSelection();
-    void setFolder(node.id);
-    router.navigate("/");
+    router.push({ pathname: "/browse", params: { kind: "folder", id: node.id, name: node.name } });
   };
 
   const onCreate = async (name: string): Promise<string | null> => {

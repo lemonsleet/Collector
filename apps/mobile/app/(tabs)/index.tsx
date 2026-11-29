@@ -143,6 +143,15 @@ export default function FeedScreen() {
   // the screen rather than a route: opening it must not unmount the list.
   const [menuFor, setMenuFor] = useState<Item | null>(null);
   const [menuPickerOpen, setMenuPickerOpen] = useState(false);
+  /**
+   * The item the category picker is filing.
+   *
+   * It cannot be read from `menuFor`: the sheet closes (clearing menuFor) BEFORE it
+   * runs the row's action, so by the time the picker confirms there was nothing
+   * left to move and "Move to category" silently did nothing. Holding the target in
+   * its own state is what makes the write independent of the sheet's lifecycle.
+   */
+  const [moveTarget, setMoveTarget] = useState<Item | null>(null);
 
   // Tags per visible item, for the meta row's tag rail. One batched read per page
   // (listTagsForItems) instead of one query per card -- a page of 50 would
@@ -322,7 +331,10 @@ export default function FeedScreen() {
           id: "move",
           label: t.menu.moveToCategory,
           icon: "folder-outline",
-          onPress: () => setMenuPickerOpen(true),
+          onPress: () => {
+            setMoveTarget(item);
+            setMenuPickerOpen(true);
+          },
         },
         {
           id: "copy",
@@ -1039,13 +1051,20 @@ export default function FeedScreen() {
                 <Text className="text-label text-accent">{t.feed.clearFilters}</Text>
               </Pressable>
             </View>
-          ) : counts.total > 0 ? (
+          ) : items.length > 0 ? (
+            /*
+             * `visibleCount`, not `counts.total`: the latter counts every item on
+             * the device regardless of the archive axis, so an all-archived
+             * collection showed "3 saved" above an empty list. visibleCount is the
+             * same filter the list runs, and the line is hidden entirely while the
+             * list is empty -- the empty state already says what is going on.
+             */
             <Text
               style={{ paddingHorizontal: layout.pagePadding, paddingBottom: 8 }}
               className="text-meta text-ink-subtle"
               numberOfLines={1}
             >
-              {t.feed.countLine(counts.total, relativeTime(items[0]?.savedAt ?? Date.now()))}
+              {t.feed.countLine(visibleCount, relativeTime(items[0]?.savedAt ?? Date.now()))}
             </Text>
           ) : null
         ) : null}
@@ -1152,17 +1171,31 @@ export default function FeedScreen() {
         initialSelectedIds={[]}
         hint={t.folders.addHint}
         confirmLabel={t.menu.done}
-        onClose={() => setMenuPickerOpen(false)}
-        onConfirm={(folderIds) => {
-          void (async () => {
-            if (menuFor !== null && folderIds.length > 0) {
-              await addItemsToFolders(folderIds, [menuFor.id]);
-              await load({ silent: true });
-            }
+        onClose={() => {
+          setMenuPickerOpen(false);
+          setMoveTarget(null);
+        }}
+        onConfirm={async (folderIds) => {
+          // Resolves the promise so the picker only closes on a real write: a
+          // rejected insert must leave the sheet open with the selection intact.
+          if (moveTarget === null || folderIds.length === 0) {
             setMenuPickerOpen(false);
-            setMenuFor(null);
-          })();
-          return Promise.resolve(true);
+            setMoveTarget(null);
+            return true;
+          }
+          try {
+            const added = await addItemsToFolders(folderIds, [moveTarget.id]);
+            hapticSuccess();
+            await load({ silent: true });
+            show({ kind: "saved", text: t.menu.moved(added), durationMs: 2500 });
+            setMenuPickerOpen(false);
+            setMoveTarget(null);
+            return true;
+          } catch {
+            hapticError();
+            show({ kind: "failed", text: t.menu.moveFailed });
+            return false;
+          }
         }}
       />
 

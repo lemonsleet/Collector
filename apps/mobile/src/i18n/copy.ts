@@ -21,6 +21,14 @@ import { getLocales } from "expo-localization";
 
 export type Locale = "zh" | "en";
 
+/**
+ * The stored language preference: "system" follows the phone, the other two pin it.
+ *
+ * Distinct from `Locale` because "follow the system" is a real choice the user can
+ * make and return to, not a missing value.
+ */
+export type LocalePreference = "system" | Locale;
+
 /** Two-digit zero padding for the zh date format. */
 function pad2(value: number): string {
   return value < 10 ? "0" + value : String(value);
@@ -60,6 +68,7 @@ const en = {
     qrCode: "QR code",
     qrCodeFailed: "Could not build the QR code. Refresh and try again.",
     dismissA11y: "Dismiss",
+    gotIt: "Got it",
     busyLabel: (label: string) => label + ", working",
   },
   platform: {
@@ -364,6 +373,8 @@ const en = {
     languageZh: "中文",
     languageEn: "English",
     languageHint: "Follows your phone language; restart after changing it.",
+    languageSystem: "Follow the phone",
+    languageSaveFailed: "Could not save the language",
   },
   ai: {
     title: "AI settings",
@@ -517,6 +528,8 @@ const en = {
     archive: "Archive",
     editTags: "Edit tags",
     moveToCategory: "Move to category",
+    moved: (n: number) => "Filed in " + String(n) + " categories",
+    moveFailed: "Could not file it",
     copyLink: "Copy link",
     copied: "Link copied",
     copyFailed: "Could not copy the link",
@@ -531,6 +544,10 @@ const en = {
     savedHint:
       "The icon is saved with the category, so it follows the folder everywhere it appears.",
     reset: "Use the default icon",
+  },
+
+  browse: {
+    count: (n: number) => String(n) + " items",
   },
 };
 
@@ -554,6 +571,7 @@ const zh: Copy = {
     qrCode: "二维码",
     qrCodeFailed: "二维码生成失败，请刷新重试",
     dismissA11y: "关闭提示",
+    gotIt: "知道了",
     busyLabel: (label: string) => label + "，处理中",
   },
   /**
@@ -861,6 +879,8 @@ const zh: Copy = {
     languageZh: "中文",
     languageEn: "English",
     languageHint: "跟随手机系统语言，修改系统语言后重启生效。",
+    languageSystem: "跟随手机",
+    languageSaveFailed: "语言没保存",
   },
   ai: {
     title: "AI 配置",
@@ -1014,6 +1034,8 @@ const zh: Copy = {
     archive: "归档",
     editTags: "编辑标签",
     moveToCategory: "移到分类",
+    moved: (n: number) => "已加入 " + String(n) + " 个分类",
+    moveFailed: "移动没成功",
     copyLink: "复制链接",
     copied: "链接已复制",
     copyFailed: "复制链接失败",
@@ -1028,31 +1050,131 @@ const zh: Copy = {
     savedHint: "图标随分类保存，在所有出现该分类的地方都会显示。",
     reset: "恢复默认图标",
   },
+
+  browse: {
+    count: (n: number) => String(n) + " 条",
+  },
 };
 
 export const copy: Record<Locale, Copy> = { zh, en };
 
 /**
- * Follow the phone's language, decided once at module load.
+ * The language the phone is set to.
  *
- * Chinese (any `zh*` tag) is the default and the fallback: a failed lookup or an
- * unsupported language must never leave the UI empty. Detection is synchronous on
- * purpose -- the theme does the same, because a late answer would paint the first
- * frame in the wrong language.
- *
- * There is no in-app language switch by design (owner decision, 2026-11-27), so
- * `t` stays a plain object and callers keep using `import { t }`.
+ * Separate from the preference on purpose: "follow the system" is a preference, and
+ * this is what the system currently says. A device whose locale cannot be read
+ * falls back to English, which is also the source dictionary (`Copy` is typed from
+ * `en`), so a missing answer never yields an untranslated or empty UI.
  */
-function detectLocale(): Locale {
+export function detectSystemLocale(): Locale {
   try {
     const tag = getLocales()[0]?.languageCode ?? "";
     return tag.toLowerCase().startsWith("zh") ? "zh" : "en";
   } catch {
-    return "zh";
+    return "en";
   }
 }
 
-export const locale: Locale = detectLocale();
+/** Resolve the preference against the phone: "system" means "ask the device". */
+export function resolveLocale(preference: LocalePreference): Locale {
+  return preference === "system" ? detectSystemLocale() : preference;
+}
 
-/** Active locale dictionary. */
-export const t: Copy = copy[locale];
+/**
+ * The locale every screen is painting with right now.
+ *
+ * Mutable on purpose: the language is a user setting now (owner request,
+ * 2026-11-29), so it can change while the app runs. `t` reads through this on every
+ * access, which is what makes a switch take effect on the next render instead of
+ * after a restart.
+ */
+let currentLocale: Locale = resolveLocale("system");
+
+export function getLocale(): Locale {
+  return currentLocale;
+}
+
+/** Apply a new locale; returns true when it actually changed. */
+export function setLocale(next: Locale): boolean {
+  if (next === currentLocale) {
+    return false;
+  }
+  currentLocale = next;
+  return true;
+}
+
+/**
+ * The active dictionary, as a live view over the current locale.
+ *
+ * A Proxy rather than `export let t`: with the ESM-to-CommonJS transform the app
+ * ships, a reassigned binding is only seen by modules that re-read the export on
+ * every access, and any component that captured `t.feed` in a module constant would
+ * keep the old language. One stable object whose top-level properties are resolved
+ * on each read has neither problem, and the cost is one property lookup per call
+ * (`t.feed.countLine(...)` resolves `feed` once and then reads a plain object).
+ */
+/** One live namespace: reads resolve against the current locale's namespace. */
+function liveNamespace(key: string): unknown {
+  return new Proxy({} as Record<string, unknown>, {
+    get(_target, property: string | symbol): unknown {
+      const namespace = Reflect.get(copy[currentLocale], key) as Record<string, unknown>;
+      return Reflect.get(namespace, property);
+    },
+    has(_target, property: string | symbol): boolean {
+      const namespace = Reflect.get(copy[currentLocale], key) as Record<string, unknown>;
+      return Reflect.has(namespace, property);
+    },
+    ownKeys(): ArrayLike<string | symbol> {
+      const namespace = Reflect.get(copy[currentLocale], key) as Record<string, unknown>;
+      return Reflect.ownKeys(namespace);
+    },
+    getOwnPropertyDescriptor(_target, property: string | symbol) {
+      const namespace = Reflect.get(copy[currentLocale], key) as Record<string, unknown>;
+      return Reflect.getOwnPropertyDescriptor(namespace, property);
+    },
+  });
+}
+
+/**
+ * Stable per-namespace proxies, so `const feed = t.feed` keeps working across a
+ * language switch: the object identity never changes, only what it resolves to.
+ */
+const namespaces = new Map<string, unknown>();
+
+/**
+ * The active dictionary, as a live view over the current locale.
+ *
+ * A Proxy rather than `export let t`: with the ESM-to-CommonJS transform the app
+ * ships, a reassigned binding is only seen by modules that re-read the export on
+ * every access, and any component that captured `t.feed` in a module constant would
+ * keep the old language. One stable object whose properties are resolved on each
+ * read has neither problem, and the cost is one property lookup per call.
+ *
+ * Namespaces are proxied too, and cached: `t.feed` must be the SAME object every
+ * time (so a captured reference stays live) while still answering from the current
+ * locale (so a switch is visible on the next read). A plain namespace object would
+ * have to be re-created per locale, which would silently break every capture.
+ */
+export const t: Copy = new Proxy({} as Copy, {
+  get(_target, key: string | symbol): unknown {
+    if (typeof key !== "string") {
+      return undefined;
+    }
+    const cached = namespaces.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const created = liveNamespace(key);
+    namespaces.set(key, created);
+    return created;
+  },
+  has(_target, key: string | symbol): boolean {
+    return typeof key === "string" && Reflect.has(copy[currentLocale], key);
+  },
+  ownKeys(): ArrayLike<string | symbol> {
+    return Reflect.ownKeys(copy[currentLocale]);
+  },
+  getOwnPropertyDescriptor(_target, key: string | symbol) {
+    return Reflect.getOwnPropertyDescriptor(copy[currentLocale], key);
+  },
+});

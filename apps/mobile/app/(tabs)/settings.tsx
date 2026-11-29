@@ -8,9 +8,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { exportBackup } from "../../src/data/export";
 import { enqueuePendingSummaries } from "../../src/data/ingest";
-import { t, locale } from "../../src/i18n/copy";
+import { t } from "../../src/i18n/copy";
 import { writeSendToProvider } from "../../src/platform/secureStore";
 import { useAiConfigStore } from "../../src/state/aiStore";
+import { useLocaleStore, type LocalePreference } from "../../src/state/localeStore";
 import { useThemeStore, type ThemeMode } from "../../src/state/themeStore";
 import { SectionHeader, SettingsRow } from "../../src/ui/components";
 import { error, selection, success as hapticSuccess } from "../../src/ui/haptics";
@@ -43,8 +44,12 @@ export default function SettingsScreen() {
   const themeMode = useThemeStore((state) => state.mode);
   const setThemeMode = useThemeStore((state) => state.setMode);
 
+  const localePreference = useLocaleStore((state) => state.preference);
+  const setLocalePreference = useLocaleStore((state) => state.setPreference);
+
   const [togglePending, setTogglePending] = useState(false);
   const [themePending, setThemePending] = useState(false);
+  const [localePending, setLocalePending] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
   // Export moved here from the categories page (v3 requirement). The flow is the
@@ -163,6 +168,30 @@ export default function SettingsScreen() {
     }
   };
 
+  /**
+   * Language picker: three rows, one selected, applied immediately.
+   *
+   * No confirmation and no reload: the store update repaints every screen that
+   * reads `t`, and a failed write rolls the choice back with a toast rather than
+   * leaving the row showing a language the app is not in.
+   */
+  const onSelectLocale = async (next: LocalePreference): Promise<void> => {
+    if (localePending || next === localePreference) {
+      return;
+    }
+    selection();
+    setLocalePending(true);
+    try {
+      const saved = await setLocalePreference(next);
+      if (!saved) {
+        error();
+        show({ kind: "failed", text: t.settings.languageSaveFailed });
+      }
+    } finally {
+      setLocalePending(false);
+    }
+  };
+
   const version = Constants.expoConfig?.version ?? "1.0.0";
 
   return (
@@ -214,12 +243,15 @@ export default function SettingsScreen() {
         </View>
         <Text className="mt-2 text-meta text-ink-subtle">{t.settings.themeDescription}</Text>
 
+        {/* Language is switchable now (owner request, 2026-11-29) and takes effect
+            on the next render: `t` reads through the live locale, so nothing here
+            reloads. "Follow the phone" stays available as the default. */}
         <SectionHeader title={t.settings.languageSection} className="mt-6" />
-        <View className="overflow-hidden rounded-xl border border-line">
-          <SettingsRow
-            variant="value"
-            label={t.settings.languageRow}
-            value={locale === "zh" ? t.settings.languageZh : t.settings.languageEn}
+        <View className="overflow-hidden rounded-xl">
+          <LanguageRows
+            preference={localePreference}
+            disabled={localePending}
+            onSelect={(next) => void onSelectLocale(next)}
           />
         </View>
         <Text className="mt-2 text-meta text-ink-subtle">{t.settings.languageHint}</Text>
@@ -303,6 +335,43 @@ function ThemeRows({
           selected={mode === option.mode}
           disabled={disabled}
           onPress={() => onSelect(option.mode)}
+        />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * The three language options, rendered as one radio group (mirrors ThemeRows).
+ *
+ * A group of rows rather than a two-way toggle because "follow the phone" is a
+ * third state, not the absence of a choice.
+ */
+function LanguageRows({
+  preference,
+  disabled,
+  onSelect,
+}: {
+  readonly preference: LocalePreference;
+  readonly disabled: boolean;
+  readonly onSelect: (next: LocalePreference) => void;
+}) {
+  const options: readonly { readonly id: LocalePreference; readonly label: string }[] = [
+    { id: "system", label: t.settings.languageSystem },
+    { id: "zh", label: t.settings.languageZh },
+    { id: "en", label: t.settings.languageEn },
+  ];
+
+  return (
+    <View>
+      {options.map((option) => (
+        <SettingsRow
+          key={option.id}
+          variant="select"
+          label={option.label}
+          selected={preference === option.id}
+          disabled={disabled}
+          onPress={() => onSelect(option.id)}
         />
       ))}
     </View>

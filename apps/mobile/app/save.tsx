@@ -51,7 +51,19 @@ const NOTE_MIN_CHARS = 10;
  * and the navigator animation is turned off in app/_layout.tsx so the sheet is
  * the only thing that moves.
  */
-const SNAP_POINTS = ["55%"];
+/**
+ * No fixed snap point: the sheet is sized to its content (dynamic sizing).
+ *
+ * It used to open at 55% of the screen, which is right for a long URL plus a
+ * preview but leaves a large dead gap above the buttons when the input is empty --
+ * the sheet said "there is more here" while showing nothing. With dynamic sizing
+ * the sheet hugs whatever it actually contains, and the ceiling below keeps a long
+ * note from filling the screen.
+ *
+ * The ceiling is in points, not a percentage: `maxDynamicContentSize` takes a
+ * number, and 620 is roughly 86% of the shortest phone this app targets.
+ */
+const MAX_CONTENT_HEIGHT = 620;
 /** SPEC radius.xl (sheet top corners). */
 const SHEET_RADIUS = 16;
 /** Let the entrance settle before the keyboard opens (autoFocus on mount races it). */
@@ -359,8 +371,8 @@ export default function SaveScreen() {
       <BottomSheet
         ref={sheetRef}
         index={0}
-        snapPoints={SNAP_POINTS}
-        enableDynamicSizing={false}
+        enableDynamicSizing
+        maxDynamicContentSize={MAX_CONTENT_HEIGHT}
         enablePanDownToClose
         animateOnMount
         topInset={insets.top}
@@ -390,10 +402,13 @@ export default function SaveScreen() {
         onChange={handleChange}
       >
         {/* Content scrolls; the action row is a fixed footer so it can never be
-            scrolled out of reach or buried under the keyboard. */}
-        <View className="flex-1">
+            scrolled out of reach or buried under the keyboard.
+
+            Neither of these is `flex: 1` any more: dynamic sizing measures the
+            content, and a flex child would report "fill the available space"
+            instead of its real height, which is what produced the dead gap. */}
+        <View>
           <BottomSheetScrollView
-            style={{ flex: 1 }}
             contentContainerStyle={{
               paddingHorizontal: layout.pagePadding,
               paddingBottom: 16,

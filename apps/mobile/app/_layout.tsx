@@ -15,6 +15,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { resumeEnrichOnLaunch } from "../src/data/ingest";
 import { useHapticsStore } from "../src/state/hapticsStore";
+import { useLocaleStore } from "../src/state/localeStore";
 import { useThemeStore } from "../src/state/themeStore";
 import { usePlatformStore } from "../src/state/platformStore";
 import { ShareIntentBridge } from "../src/ui/ShareIntentBridge";
@@ -62,6 +63,10 @@ function RootStack() {
     // until it resolves the store already serves BUILTIN_PLATFORMS, so chips and
     // card labels never start empty.
     void usePlatformStore.getState().hydrate();
+    // Language preference (owner request, 2026-11-29). Resolved on the first
+    // render from the system locale, then corrected here if the user pinned one;
+    // the Proxy-backed `t` means the correction is one repaint, not a reload.
+    void useLocaleStore.getState().refresh();
   }, []);
 
   return (
@@ -85,6 +90,8 @@ function RootStack() {
         <Stack.Screen name="(tabs)" />
         {/* Second-level pages: they push over the tab bar, which is why the
             detail screen can own a full-bleed cover. */}
+        {/* One list screen behind a category, a tag, Saved and Archived. */}
+        <Stack.Screen name="browse" />
         <Stack.Screen name="item/[id]" />
         <Stack.Screen name="item/[id]/edit" />
         <Stack.Screen
