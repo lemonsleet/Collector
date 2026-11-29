@@ -24,7 +24,7 @@ import {
   insertNew,
   listRecoverableEnrichItemIds,
   listUnsummarizedItemIds,
-  saveProposedTags,
+  applyAiTags,
   saveSourceMeta,
   setItemStatus,
   startEnrichJob,
@@ -402,12 +402,12 @@ async function summarizeStored(item: Item): Promise<string | null> {
     categoryL1: outcome.categoryL1,
     status: "ready",
   });
-  if (outcome.rejectedTags.length > 0) {
-    try {
-      await saveProposedTags(item.id, outcome.rejectedTags);
-    } catch {
-      // The pending-tag queue is not load-bearing for M1: lose it, keep the summary.
-    }
+  try {
+    // In-vocabulary tags are the point of auto-organize (owner, 2026-11-29);
+    // out-of-vocabulary ones stay a review queue.
+    await applyAiTags(item.id, outcome.tags, outcome.rejectedTags);
+  } catch {
+    // Tags are not load-bearing for the item: lose them, keep the summary.
   }
   return null;
 }

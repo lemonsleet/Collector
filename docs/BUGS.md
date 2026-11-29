@@ -10,8 +10,8 @@
 |---|---|
 | 待修复 | 2 |
 | 修复中 | 0 |
-| 已修复 | 25 |
-| **合计** | **27** |
+| 已修复 | 27 |
+| **合计** | **29** |
 
 ---
 
@@ -378,6 +378,39 @@
 **修复**：给 `BottomSheetScrollView` 加 `enableFooterMarginAdjustment`，库会把 footer 高度加到滚动内容的底部 padding 上（`useBottomSheetContentContainerStyle` 里读 `animatedLayoutState.footerHeight`）。
 
 **验证**：真机打开粘贴弹框，「读取剪贴板」完整停在两个按钮上方，可点。
+
+---
+### BUG-026 · 没有 og:image 的网页封面永远为空
+
+**反馈**：2026-11-29 主人再次报告「网页分享的内容没有显示图片，而且没图片的时候一大块灰色不好看」。上一轮修的是**有图但被 403 拒绝**（BUG-023）；这一轮是**页面本身没有声明封面**。
+
+**排查**：拿真机上两张没有封面的卡片去查它们的 HTML——
+
+- `localsend.org`：只有 `og:locale` / `og:url`，**没有 `og:image`**，也**没有 `twitter:image`**；
+- `ruanyifeng.com`：分享的那条 URL 在源站直接 403（Cloudflare 挑战），所以标题、描述、封面全都拿不到，卡片只能退化成域名。
+
+所以不是解析器坏了，是解析器只认 `og:image`，而这些页面压根没写。
+
+**修复**：`parseHtmlMeta` 在 `og:image` 缺失时回退到**正文里第一张像样子的图**（`firstContentImage`）。刻意保守——封面猜错比没有封面更糟：
+
+- 按 `data-src` / `data-original` / `data-lazy-src` / `src` 的顺序取值，兼容懒加载；
+- 跳过 `data:` URI（无法判断是正文图还是 1×1 占位）；
+- 跳过文件名/路径里带 `logo`、`icon`、`favicon`、`sprite`、`avatar`、`badge`、`placeholder`、`spacer`、`pixel`、`blank`、`loading` 的图；
+- 声明了 `og:image` 就永远用它，不去猜。
+
+**验证**：单测覆盖三种情况——回退到正文图并跳过 logo、`og:image` 优先、只有 chrome/data URI 时保持 null。
+
+---
+
+### BUG-027 · 无封面卡片的大块灰色
+
+**反馈**：2026-11-29 主人报告「没图片的时候一大块灰色不好看」。
+
+**原因**：封面区高度写死 201pt（按 358 宽 × 10/16 算的），不管有没有图都占满。一个没有 `og:image` 的网页，卡片上最大的那块就是这块纯灰，而且它什么信息都没有。
+
+**修复**：新增 `layout.cardCoverHeightEmpty = 72`。没有封面时封面区收到 72pt 的一条，只放来源域名；有封面时仍是 201pt。不是完全去掉——来源仍然需要一个位置，而且卡片高度突变会让列表看起来像两种东西。
+
+**验证**：真机首页 `ruanyifeng.com` / `localsend.org` 两张卡片从整块灰变成一条带域名的小条。
 
 ---
 ## 状态流转约定

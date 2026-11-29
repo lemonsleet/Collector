@@ -14,6 +14,15 @@ export const layout = {
   headerHeight: 58,
   /** Cover height inside a feed card: 358 wide * 10/16, rounded. */
   cardCoverHeight: 201,
+  /**
+   * Cover height when there is no picture at all.
+   *
+   * Owner, 2026-11-29: "没图片的时候一大块灰色不好看". A full 201pt grey slab for a
+   * page that simply has no og:image was the largest thing on the screen and said
+   * nothing. The card keeps a picture area -- a card that sometimes has one and
+   * sometimes does not would jump around the feed -- but at thumbnail height.
+   */
+  cardCoverHeightEmpty: 72,
   /** Cover height inside a two-column grid card. */
   gridCoverHeight: 176,
   /** Ceiling for the icon picker sheet, as a fraction of the window height. */

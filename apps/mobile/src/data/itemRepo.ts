@@ -1158,49 +1158,93 @@ export async function listUnsummarizedItemIds(limit = 50): Promise<string[]> {
 }
 
 /**
- * Store tags the model proposed that are outside the controlled vocabulary
- * (ARCHITECTURE §3.2 / §9.3-3): kind='ai', confirmed=0, so they can never reach
- * a filter. Re-organizing replaces the previous proposal set; confirmed rows are
- * user data and are left alone.
+ * Apply the tags the model picked to one item.
+ *
+ * Owner, 2026-11-29: "ai整理需要支持能够自动给内容添加标签". Until now the model's
+ * in-vocabulary tags were parsed, validated, and then dropped on the floor --
+ * only the out-of-vocabulary ones were kept, as an unconfirmed review queue. So
+ * auto-organize produced a summary and a category but the tag page stayed empty.
+ *
+ * Both sets are now written, but they are not equal:
+ *
+ *  - in-vocabulary tags become CONFIRMED rows (confirmed = 1, source = 'ai'), so
+ *    they appear on the tag page and filter immediately -- that is what "自动加
+ *    标签" has to mean to be worth anything;
+ *  - out-of-vocabulary tags stay unconfirmed proposals, exactly as before, so a
+ *    guess the model invented cannot enter the user's vocabulary unreviewed.
+ *
+ * Re-organizing replaces this item's AI rows and leaves the user's own
+ * (source = 'user') rows alone, so a re-run can never undo a manual edit.
  */
-export async function saveProposedTags(itemId: string, tags: readonly string[]): Promise<void> {
-  const unique: string[] = [];
-  for (const raw of tags) {
-    const name = raw.trim();
-    if (name.length > 0 && !unique.includes(name)) {
-      unique.push(name);
+export async function applyAiTags(
+  itemId: string,
+  confirmed: readonly string[],
+  proposed: readonly string[],
+): Promise<void> {
+  const clean = (values: readonly string[]): string[] => {
+    const seen: string[] = [];
+    for (const raw of values) {
+      const name = raw.trim();
+      if (name.length > 0 && !seen.includes(name)) {
+        seen.push(name);
+      }
     }
-  }
-  if (unique.length === 0) {
+    return seen;
+  };
+
+  const confirmedNames = clean(confirmed);
+  const proposedNames = clean(proposed).filter((name) => !confirmedNames.includes(name));
+  if (confirmedNames.length === 0 && proposedNames.length === 0) {
     return;
   }
 
   const db = await getDatabase();
   await db.withTransactionAsync(async () => {
-    await db.runAsync("DELETE FROM item_tags WHERE item_id = ? AND confirmed = 0;", itemId);
-    await db.runAsync(
-      "DELETE FROM tags WHERE kind = 'ai' AND id NOT IN (SELECT tag_id FROM item_tags);",
-    );
-    for (const name of unique) {
+    // Only this item's AI rows: a user's manual tag survives a re-organize.
+    await db.runAsync("DELETE FROM item_tags WHERE item_id = ? AND source = 'ai';", itemId);
+
+    const link = async (name: string, isConfirmed: boolean): Promise<void> => {
       await db.runAsync(
         "INSERT OR IGNORE INTO tags (id, name, kind) VALUES (?, ?, 'ai');",
         "tag_ai_" + name,
         name,
       );
-      // Read the id back: a same-named row (system/user) may already own the name.
+      // Read the id back: a same-named row (user/system) may already own the name.
       const row = await db.getFirstAsync<{ id: string }>(
-        "SELECT id FROM tags WHERE name = ? LIMIT 1;",
+        "SELECT id FROM tags WHERE name = ? COLLATE NOCASE LIMIT 1;",
         name,
       );
       if (row === null) {
-        continue;
+        return;
       }
+      // ON CONFLICT, not INSERT OR IGNORE: a name the user already tagged by hand
+      // must not be demoted from confirmed to a pending proposal.
       await db.runAsync(
-        "INSERT OR IGNORE INTO item_tags (item_id, tag_id, source, confidence, confirmed) " +
-          "VALUES (?, ?, 'ai', NULL, 0);",
+        "INSERT INTO item_tags (item_id, tag_id, source, confidence, confirmed) " +
+          "VALUES (?, ?, 'ai', NULL, ?) " +
+          "ON CONFLICT(item_id, tag_id) DO UPDATE SET " +
+          "confirmed = MAX(confirmed, excluded.confirmed), " +
+          "source = CASE WHEN item_tags.confirmed = 1 THEN item_tags.source ELSE 'ai' END;",
         itemId,
         row.id,
+        isConfirmed ? 1 : 0,
       );
+    };
+
+    for (const name of confirmedNames) {
+      await link(name, true);
     }
+    for (const name of proposedNames) {
+      await link(name, false);
+    }
+
+    // Drop AI tag rows nothing points at any more, so re-organizing does not
+    // leave an ever-growing graveyard of unused names.
+    await db.runAsync(
+      "DELETE FROM tags WHERE kind = 'ai' AND id NOT IN (SELECT tag_id FROM item_tags);",
+    );
   });
+  notifyItemsChanged();
 }
+
+

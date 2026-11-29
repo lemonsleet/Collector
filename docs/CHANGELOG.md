@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### AI 自动打标签、封面回退与新增按钮（2026-11-29 第三轮）
+
+#### Fixed
+- **没有 `og:image` 的网页永远没有封面**（BUG-026）：上一轮修的是「有图但被 403 拒绝」，这一轮是「页面根本没写封面」。`localsend.org` 只有 `og:locale`，`ruanyifeng.com` 分享的那条 URL 在源站直接 403。`parseHtmlMeta` 在 `og:image` 缺失时回退到正文第一张像样子的图：按 `data-src` / `data-original` / `data-lazy-src` / `src` 取值兼容懒加载，跳过 `data:` URI，跳过文件名像 chrome 的图（logo / icon / avatar / sprite / pixel …）。声明了 `og:image` 就永远用它。
+- **无封面卡片的大块灰色**（BUG-027）：封面区原来写死 201pt，没有图时它就是卡片上最大的一块纯灰。新增 `layout.cardCoverHeightEmpty = 72`，无封面时收成一条只放来源域名的窄条；有封面时不变。列表页与两栏视图同步。
+
+#### Added
+- **AI 整理自动打标签**：模型的标签此前被解析、校验，然后丢掉——只有词表外的词作为待确认队列保留，所以标签页永远空着。新增 `applyAiTags()`：词表内的标签写为 `confirmed = 1` 立即生效，词表外的仍是 `confirmed = 0` 提案，模型自创的词不会未经复核进入词汇表。重新整理只替换 `source = ai` 的行，手动标签不受影响；同名冲突不会把已确认行降级。
+
+#### Changed
+- **分类详情页的「从全部内容添加」改为悬浮按钮**：原来是头部图标，与分类页、标签页的右下角悬浮按钮不一致。
+
+#### Docs
+- `docs/BUGS.md`：新增 BUG-026 / BUG-027，真机验证后置为已修复。
+- `docs/REQUIREMENTS-V2-2026-11-28.md`：新增 §8.8（AI 自动打标签）、§8.9（新增按钮统一为悬浮按钮）。
 ### 分类归档轴、封面加载与撤销修复（2026-11-29 第二轮）
 
 #### Fixed

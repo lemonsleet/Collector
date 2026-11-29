@@ -20,6 +20,7 @@ import { useFeedStore } from "../src/state/feedStore";
 import {
   EmptyState,
   ErrorState,
+  Fab,
   IconButton,
   ItemCard,
   ItemMultiPicker,
@@ -326,9 +327,7 @@ export default function BrowseScreen() {
             point. A category now lists everything filed in it regardless of archive
             state, so there is nothing left to flip to; Saved and Archived are
             reached from Categories, each as its own page. */}
-        {kind === "folder" ? (
-          <IconButton icon="add" label={t.browse.addFromAll} onPress={openPicker} />
-        ) : null}
+
         {kind === "tag" ? (
           <Pressable
             accessibilityRole="button"
@@ -452,6 +451,15 @@ export default function BrowseScreen() {
         {items.length > 0 ? " · " + relativeTime(items[0]?.savedAt ?? Date.now()) : ""}
       </Text>
       <View style={{ flex: 1 }}>{body}</View>
+      {/*
+        Owner, 2026-11-29: "新增按钮需要固定定位". The add action was a header
+        icon here while Categories and Tags put theirs in a floating button at the
+        bottom right -- the same action, two different places. It is a Fab now, so
+        the thumb reaches it and every list page agrees.
+      */}
+      {kind === "folder" ? (
+        <Fab onPress={openPicker} bottom={insets.bottom + 16} label={t.browse.addFromAll} />
+      ) : null}
       {kind === "folder" ? (
         <ItemMultiPicker
           visible={pickerOpen}

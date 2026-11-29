@@ -81,12 +81,13 @@ export function ItemGridCard({
       style={elevationFor("card", dark)}
       className={"overflow-hidden rounded-xl bg-surface active:opacity-70 " + (className ?? "")}
     >
+      {/* Same rule as the feed card: no picture, short strip, not a grey slab. */}
       <View
-        style={{ height: layout.gridCoverHeight }}
+        style={{ height: showCover ? layout.gridCoverHeight : layout.cardCoverHeightEmpty }}
         className="w-full items-center justify-center bg-sunken"
       >
         {coverIsPlaceholder ? (
-          <Text className="px-3 text-center text-meta text-ink-subtle" numberOfLines={2}>
+          <Text className="px-3 text-center text-meta text-ink-subtle" numberOfLines={1}>
             {domain !== undefined && domain.length > 0 ? domain : label}
           </Text>
         ) : (
@@ -95,7 +96,7 @@ export function ItemGridCard({
             style={{ width: "100%", height: "100%" }}
             resizeMode="cover"
             fallback={
-              <Text className="px-3 text-center text-meta text-ink-subtle" numberOfLines={2}>
+              <Text className="px-3 text-center text-meta text-ink-subtle" numberOfLines={1}>
                 {domain !== undefined && domain.length > 0 ? domain : label}
               </Text>
             }

@@ -100,12 +100,18 @@ export function ItemCard({
       style={elevationFor("card", dark)}
       className={"overflow-hidden rounded-xl bg-surface active:opacity-70 " + (className ?? "")}
     >
+      {/*
+        With no picture the card drops the picture area to a short strip instead of
+        a 201pt grey slab (owner, 2026-11-29: "没图片的时候一大块灰色不好看"). It is
+        a strip, not nothing: the source still needs somewhere to live, and a card
+        that collapses entirely reads as a different kind of row.
+      */}
       <View
-        style={{ height: layout.cardCoverHeight }}
+        style={{ height: showCover ? layout.cardCoverHeight : layout.cardCoverHeightEmpty }}
         className="w-full items-center justify-center bg-sunken"
       >
         {coverIsPlaceholder ? (
-          <Text className="px-4 text-center text-meta text-ink-subtle" numberOfLines={2}>
+          <Text className="px-4 text-center text-meta text-ink-subtle" numberOfLines={1}>
             {domain !== undefined && domain.length > 0 ? domain : label}
           </Text>
         ) : (
@@ -114,7 +120,7 @@ export function ItemCard({
             style={{ width: "100%", height: "100%" }}
             resizeMode="cover"
             fallback={
-              <Text className="px-4 text-center text-meta text-ink-subtle" numberOfLines={2}>
+              <Text className="px-4 text-center text-meta text-ink-subtle" numberOfLines={1}>
                 {domain !== undefined && domain.length > 0 ? domain : label}
               </Text>
             }

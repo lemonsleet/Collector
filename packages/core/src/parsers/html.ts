@@ -9,6 +9,19 @@ export interface HtmlMetaFields {
 }
 
 const META_TAG_RE = /<meta\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
+/**
+ * <img> tags, used only as a last resort for a cover.
+ *
+ * Plenty of pages carry no og:image at all -- a plain blog or a small product
+ * site often only has its logo in the header and real pictures in the body. The
+ * card then had nothing to show. Reading the first <img> is a heuristic, so it is
+ * applied last and only when the tag looks like content rather than chrome.
+ */
+const IMG_TAG_RE = /<img\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
+const LAZY_SRC_ATTRIBUTES = ["src", "data-src", "data-original", "data-lazy-src"] as const;
+/** Filenames that are almost always UI chrome, not a picture of the page. */
+const CHROME_IMAGE_RE =
+  /(?:^|[\\/_-])(?:logo|icon|favicon|sprite|avatar|badge|placeholder|spacer|pixel|blank|loading)(?:[\\/_.-]|$)/i;
 const ATTRIBUTE_RE = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/g;
 const TITLE_RE = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i;
 
@@ -135,10 +148,54 @@ export function parseHtmlMeta(html: string): HtmlMetaFields {
     titleTag = clean(decodeHtmlEntities(rawTitle));
   }
 
+  // Last resort: no declared cover, so look for the first plausible content
+  // image. Skipped when og:image exists -- a declared cover always wins over a
+  // guess about the body.
+  if (image === null) {
+    image = firstContentImage(html);
+  }
+
   return {
     ogTitle,
     titleTag,
     description: description ?? nameDescription,
     image,
   };
+}
+
+/**
+ * First <img> in the document that could be a real picture.
+ *
+ * Deliberately conservative: a wrong cover is worse than no cover, so an image
+ * whose filename or path looks like chrome (logo, icon, avatar, sprite, a
+ * tracking pixel) is skipped rather than shown. Lazy-loaded images put the real
+ * URL in data-src and a placeholder in src, hence the attribute order.
+ */
+function firstContentImage(html: string): string | null {
+  IMG_TAG_RE.lastIndex = 0;
+  let match = IMG_TAG_RE.exec(html);
+  while (match !== null) {
+    const attributes = parseAttributes(match[0]);
+    for (const name of LAZY_SRC_ATTRIBUTES) {
+      const value = attributes[name];
+      if (value === undefined) {
+        continue;
+      }
+      const candidate = clean(value);
+      if (candidate === null) {
+        continue;
+      }
+      if (candidate.startsWith("data:")) {
+        // A data: URI is either a real inline picture or a 1x1 placeholder; there
+        // is no way to tell from the markup, and the card cannot size it.
+        continue;
+      }
+      if (CHROME_IMAGE_RE.test(candidate)) {
+        continue;
+      }
+      return candidate;
+    }
+    match = IMG_TAG_RE.exec(html);
+  }
+  return null;
 }

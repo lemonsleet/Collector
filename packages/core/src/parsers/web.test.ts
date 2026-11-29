@@ -118,6 +118,48 @@ describe("WebParser.fetchMeta", () => {
     expect(meta.coverUrl).toBeNull();
   });
 
+  it("falls back to the first content image when the page declares no cover", async () => {
+    // Owner, 2026-11-29: "网页分享的内容没有显示图片". Most pages with no
+    // og:image still have a real picture in the body; a card with no cover at all
+    // looked broken next to ones that had it.
+    const html =
+      '<meta property="og:title" content="Hello">' +
+      '<img src="/assets/logo.svg" alt="logo">' +
+      '<img data-src="/uploads/photo-of-the-thing.jpg" alt="">';
+    const http = createFakeHttp(() => htmlResponse(html));
+    const parser = new WebParser();
+
+    const meta = await parser.fetchMeta(new URL(PAGE_URL), fakeContext(http));
+
+    // The logo is chrome, not a picture of the page.
+    expect(meta.coverUrl).toBe("https://example.com/uploads/photo-of-the-thing.jpg");
+  });
+
+  it("prefers a declared og:image over any body image", async () => {
+    const html =
+      '<meta property="og:image" content="/cover.png">' +
+      '<img src="/uploads/photo.jpg">';
+    const http = createFakeHttp(() => htmlResponse(html));
+    const parser = new WebParser();
+
+    const meta = await parser.fetchMeta(new URL(PAGE_URL), fakeContext(http));
+
+    expect(meta.coverUrl).toBe("https://example.com/cover.png");
+  });
+
+  it("leaves the cover null when the only images are chrome or data URIs", async () => {
+    const html =
+      '<img src="/static/favicon.png">' +
+      '<img src="data:image/gif;base64,R0lGOD">' +
+      '<img src="/img/spacer.gif">';
+    const http = createFakeHttp(() => htmlResponse(html));
+    const parser = new WebParser();
+
+    const meta = await parser.fetchMeta(new URL(PAGE_URL), fakeContext(http));
+
+    expect(meta.coverUrl).toBeNull();
+  });
+
   it("degrades on an empty body instead of throwing", async () => {
     const http = createFakeHttp(() => htmlResponse("   "));
     const parser = new WebParser();

@@ -1,4 +1,4 @@
-import type { SQLiteDatabase } from "expo-sqlite";
+﻿import type { SQLiteDatabase } from "expo-sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { asHandle, insertItem, TestDatabase } from "./__tests__/testSqlite";
@@ -23,7 +23,7 @@ vi.mock("./database", () => ({
   },
 }));
 
-import { saveProposedTags } from "./itemRepo";
+import { applyAiTags } from "./itemRepo";
 import {
   createTag,
   deleteTag,
@@ -129,7 +129,7 @@ describe("setItemTags / listTagsForItem", () => {
 
   it("leaves the unconfirmed AI review queue alone", async () => {
     insertItem(db, "item-a");
-    await saveProposedTags("item-a", ["游戏"]);
+    await applyAiTags("item-a", [], ["游戏"]);
     expect(db.count("SELECT COUNT(*) AS count FROM item_tags WHERE confirmed = 0;")).toBe(1);
 
     const react = await createTag("React");
@@ -143,7 +143,7 @@ describe("setItemTags / listTagsForItem", () => {
 
   it("promotes a proposal the user actually picks", async () => {
     insertItem(db, "item-a");
-    await saveProposedTags("item-a", ["游戏"]);
+    await applyAiTags("item-a", [], ["游戏"]);
     const proposed = await db.getFirstAsync<{ id: string }>(
       "SELECT id FROM tags WHERE name = '游戏' LIMIT 1;",
     );
@@ -156,6 +156,61 @@ describe("setItemTags / listTagsForItem", () => {
     expect((await listTagsForItem("item-a")).map((tag) => tag.name)).toEqual(["游戏"]);
     expect(db.count("SELECT COUNT(*) AS count FROM item_tags WHERE confirmed = 0;")).toBe(0);
     expect((await listTags()).map((tag) => tag.name)).toEqual(["游戏"]);
+  });
+});
+
+describe("applyAiTags", () => {
+  it("confirms in-vocabulary tags so auto-organize actually adds tags", async () => {
+    insertItem(db, "item-a");
+
+    await applyAiTags("item-a", ["sqlite", "教程"], []);
+
+    // Owner, 2026-11-29: "ai整理需要支持能够自动给内容添加标签". Before this the
+    // model's own tags were parsed and then thrown away, so the tag page stayed
+    // empty no matter how many items were organized.
+    expect((await listTagsForItem("item-a")).map((tag) => tag.name).sort()).toEqual([
+      "sqlite",
+      "教程",
+    ]);
+    expect((await listTags()).map((tag) => tag.name).sort()).toEqual(["sqlite", "教程"]);
+    expect(db.count("SELECT COUNT(*) AS count FROM item_tags WHERE confirmed = 0;")).toBe(0);
+  });
+
+  it("keeps out-of-vocabulary tags as an unconfirmed proposal", async () => {
+    insertItem(db, "item-a");
+
+    await applyAiTags("item-a", ["sqlite"], ["数码"]);
+
+    expect((await listTagsForItem("item-a")).map((tag) => tag.name)).toEqual(["sqlite"]);
+    // The invented tag is queued, never counted as part of the vocabulary.
+    expect((await listTags()).map((tag) => tag.name)).toEqual(["sqlite"]);
+    expect(db.count("SELECT COUNT(*) AS count FROM item_tags WHERE confirmed = 0;")).toBe(1);
+  });
+
+  it("replaces its own rows on re-organize but never a manual tag", async () => {
+    insertItem(db, "item-a");
+    const mine = await createTag("我的标签");
+    await setItemTags("item-a", [mine.id]);
+    await applyAiTags("item-a", ["sqlite"], []);
+
+    await applyAiTags("item-a", ["教程"], []);
+
+    expect((await listTagsForItem("item-a")).map((tag) => tag.name).sort()).toEqual([
+      "我的标签",
+      "教程",
+    ]);
+  });
+
+  it("does not demote a tag the user already confirmed by hand", async () => {
+    insertItem(db, "item-a");
+    const mine = await createTag("游戏");
+    await setItemTags("item-a", [mine.id]);
+
+    // The model proposes the same name as an out-of-vocabulary guess.
+    await applyAiTags("item-a", [], ["游戏"]);
+
+    expect((await listTagsForItem("item-a")).map((tag) => tag.name)).toEqual(["游戏"]);
+    expect(db.count("SELECT COUNT(*) AS count FROM item_tags WHERE confirmed = 0;")).toBe(0);
   });
 });
 
@@ -179,7 +234,7 @@ describe("listTags", () => {
     ]);
 
     // An unconfirmed proposal is not part of the vocabulary yet.
-    await saveProposedTags("item-a", ["游戏"]);
+    await applyAiTags("item-a", [], ["游戏"]);
     expect((await listTags()).map((tag) => tag.name)).toEqual(["React", "Vue"]);
   });
 
@@ -213,7 +268,7 @@ describe("listTagsForItems", () => {
 
   it("never returns an unconfirmed proposal", async () => {
     insertItem(db, "item-a");
-    await saveProposedTags("item-a", ["\u6e38\u620f"]);
+    await applyAiTags("item-a", [], ["\u6e38\u620f"]);
     expect((await listTagsForItems(["item-a"])).size).toBe(0);
   });
 
@@ -286,7 +341,7 @@ describe("listItemsByTag", () => {
 
   it("never returns an unconfirmed proposal's items", async () => {
     insertItem(db, "item-a");
-    await saveProposedTags("item-a", ["游戏"]);
+    await applyAiTags("item-a", [], ["游戏"]);
     const proposedId = (
       await db.getFirstAsync<{ id: string }>("SELECT id FROM tags WHERE kind = 'ai' LIMIT 1;")
     )?.id;
