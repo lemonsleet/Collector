@@ -11,7 +11,7 @@ import { asHandle, insertItem, TestDatabase } from "./__tests__/testSqlite";
  *  - the default read is the collection: an archived item leaves the feed;
  *  - archiving is not deleting: the row, its links and its notes survive;
  *  - both operations are idempotent (a double tap must not churn timestamps);
- *  - countByArchiveState() agrees with the two list reads.
+ *  - countSystemCategories() agrees with the two list reads.
  */
 
 const holder = vi.hoisted(() => ({ db: null as SQLiteDatabase | null }));
@@ -28,8 +28,9 @@ vi.mock("./database", () => ({
 import { createFolder, addItemsToFolder, listItemsInFolder } from "./folderRepo";
 import {
   archiveItem,
-  countByArchiveState,
+  countSystemCategories,
   countVisible,
+  favoriteItem,
   getById,
   listRecent,
   restore,
@@ -113,33 +114,63 @@ describe("archive axis", () => {
     await archiveItem("item-a");
     expect(await getById("item-a")).toBeNull();
     expect(await listRecent(50, null, { archived: true })).toEqual([]);
-    expect(await countByArchiveState()).toEqual({ saved: 0, archived: 0 });
+    expect(await countSystemCategories()).toEqual({ saved: 0, archived: 0 });
 
-    // Restore brings it back as an unarchived item, not an archived one.
+    // Restore brings it back as an unarchived, unstarred item.
     await restore("item-a");
     expect((await getById("item-a"))?.archivedAt).toBeNull();
-    expect(await countByArchiveState()).toEqual({ saved: 1, archived: 0 });
+    expect(await countSystemCategories()).toEqual({ saved: 0, archived: 0 });
   });
 });
 
-describe("countByArchiveState", () => {
+describe("countSystemCategories", () => {
   it("counts the two system categories and excludes soft-deleted rows", async () => {
     insertItem(db, "saved-1");
     insertItem(db, "saved-2");
     insertItem(db, "archived-1", { archived: true });
     insertItem(db, "deleted-1", { deleted: true });
     insertItem(db, "deleted-and-archived", { deleted: true, archived: true });
+    await favoriteItem("saved-1");
+    await favoriteItem("saved-2");
+    await favoriteItem("deleted-1");
 
-    expect(await countByArchiveState()).toEqual({ saved: 2, archived: 1 });
-    // The 收藏 count is what the feed header shows.
+    // 收藏 is the star set (owner, 2026-11-29), so only the two starred rows count;
+    // the feed's own count is a different number and lives in the header.
+    expect(await countSystemCategories()).toEqual({ saved: 2, archived: 1 });
     expect(await countVisible({})).toBe(2);
     expect(await countVisible({ archived: true })).toBe(1);
 
     await archiveItem("saved-1");
-    expect(await countByArchiveState()).toEqual({ saved: 1, archived: 2 });
+    // Archiving does not remove the star: the item is in both sets now.
+    expect(await countSystemCategories()).toEqual({ saved: 2, archived: 2 });
+  });
+
+  it("lists a starred item in 收藏 even after it is archived", async () => {
+    insertItem(db, "item-a");
+    await favoriteItem("item-a");
+    await archiveItem("item-a");
+
+    const saved = await listRecent(50, null, { favorited: true, anyArchiveState: true });
+    expect(saved.map((item) => item.id)).toEqual(["item-a"]);
+    // ...and it is still in 归档, because the axes are orthogonal.
+    expect((await listRecent(50, null, { archived: true })).map((item) => item.id)).toEqual([
+      "item-a",
+    ]);
+    // Unarchiving must not lose the star either.
+    await unarchiveItem("item-a");
+    expect((await listRecent(50, null, { favorited: true, anyArchiveState: true })).length).toBe(1);
+  });
+
+  it("leaves unstarred items out of 收藏", async () => {
+    insertItem(db, "starred");
+    insertItem(db, "plain");
+    await favoriteItem("starred");
+
+    const saved = await listRecent(50, null, { favorited: true, anyArchiveState: true });
+    expect(saved.map((item) => item.id)).toEqual(["starred"]);
   });
 
   it("reports zeroes for an empty collection", async () => {
-    expect(await countByArchiveState()).toEqual({ saved: 0, archived: 0 });
+    expect(await countSystemCategories()).toEqual({ saved: 0, archived: 0 });
   });
 });

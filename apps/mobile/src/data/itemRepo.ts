@@ -442,6 +442,17 @@ export interface ItemFilter {
    */
   readonly anyArchiveState?: boolean;
   /**
+   * Star axis (owner, 2026-11-29: "收藏的内容也可以归档，归档不会影响收藏状态").
+   * true reads only the items the user starred; false/absent does not filter on
+   * the star at all.
+   *
+   * Deliberately independent of `archived`: starring records "I chose this", and
+   * archiving records "I am done with it". An item can be both, so the star axis
+   * must not inherit the archive axis' default. The 收藏 system category sets
+   * anyArchiveState alongside it for exactly that reason.
+   */
+  readonly favorited?: boolean;
+  /**
    * Set when `folderId` names a category whose descendants must be included:
    * the folder page shows everything below the category, not just its own links.
    * The id list is resolved by folderRepo (see listDescendantFolderIds) so the
@@ -462,6 +473,7 @@ function normalizeFilter(input: ItemFilterInput): {
   tagId: string | null;
   archived: boolean;
   anyArchiveState: boolean;
+  favorited: boolean;
 } {
   if (input === null || input === undefined) {
     return {
@@ -471,6 +483,7 @@ function normalizeFilter(input: ItemFilterInput): {
       tagId: null,
       archived: false,
       anyArchiveState: false,
+      favorited: false,
     };
   }
   if (typeof input === "string") {
@@ -481,6 +494,7 @@ function normalizeFilter(input: ItemFilterInput): {
       tagId: null,
       archived: false,
       anyArchiveState: false,
+      favorited: false,
     };
   }
   const platform = input.platform ?? null;
@@ -494,6 +508,7 @@ function normalizeFilter(input: ItemFilterInput): {
     tagId: tagId !== null && tagId.length > 0 ? tagId : null,
     archived: input.archived ?? false,
     anyArchiveState: input.anyArchiveState ?? false,
+    favorited: input.favorited ?? false,
   };
 }
 
@@ -509,7 +524,7 @@ function filterClauses(input: ItemFilterInput): {
   conditions: string[];
   params: Array<string | number>;
 } {
-  const { platform, folderId, folderIds, tagId, archived, anyArchiveState } =
+  const { platform, folderId, folderIds, tagId, archived, anyArchiveState, favorited } =
     normalizeFilter(input);
   const conditions: string[] = ["i.deleted_at IS NULL"];
   const params: Array<string | number> = [];
@@ -520,6 +535,12 @@ function filterClauses(input: ItemFilterInput): {
   // entirely for category browsing (see ItemFilter.anyArchiveState).
   if (!anyArchiveState) {
     conditions.push(archived ? "i.archived_at IS NOT NULL" : "i.archived_at IS NULL");
+  }
+
+  // Star axis. Independent of the archive axis on purpose: an item that is both
+  // starred and archived still belongs to 收藏 (owner, 2026-11-29).
+  if (favorited) {
+    conditions.push("i.favorited_at IS NOT NULL");
   }
 
   if (platform !== null) {
@@ -1003,11 +1024,20 @@ export async function unfavoriteItem(id: string): Promise<void> {
   }
 }
 
-/** Counts behind the two system categories: 收藏 (saved) and 归档 (archived). */
-export interface ArchiveStateCounts {
-  /** Visible items that are not archived: what the feed shows. */
+/**
+ * Counts behind the two system categories.
+ *
+ * Renamed from ArchiveStateCounts when 收藏 became the star set (owner,
+ * 2026-11-29): "收藏" used to mean "everything not archived", which was the feed
+ * under another name and collided with the star's own 收藏.
+ */
+export interface SystemCategoryCounts {
+  /**
+   * Visible starred items, archived or not. Deliberately not "not archived":
+   * an item keeps its star when it is archived.
+   */
   readonly saved: number;
-  /** Visible items that are archived. */
+  /** Visible items that are archived, starred or not. */
   readonly archived: number;
 }
 
@@ -1018,11 +1048,13 @@ export interface ArchiveStateCounts {
  * category page, and a pair from two statements could disagree when an archive
  * lands in between. Soft-deleted rows are excluded from both.
  */
-export async function countByArchiveState(): Promise<ArchiveStateCounts> {
+export async function countSystemCategories(): Promise<SystemCategoryCounts> {
   const db = await getDatabase();
   const row = await db.getFirstAsync<{ saved: number; archived: number }>(
     "SELECT " +
-      "COALESCE(SUM(CASE WHEN archived_at IS NULL THEN 1 ELSE 0 END), 0) AS saved, " +
+      // The two axes are orthogonal: an item can be starred AND archived, and
+      // then it counts once in each. Summing them is not the total.
+      "COALESCE(SUM(CASE WHEN favorited_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS saved, " +
       "COALESCE(SUM(CASE WHEN archived_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS archived " +
       "FROM items WHERE deleted_at IS NULL;",
   );

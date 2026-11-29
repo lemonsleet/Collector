@@ -103,7 +103,9 @@ const en = {
     expandJobs: "Show background progress",
     collapseJobs: "Hide background progress",
     emptyA11y: "Your collection is empty",
-    countLine: (n: number, when: string) => String(n) + " saved · latest " + when,
+    // Not "saved": 收藏 now means the star (owner, 2026-11-29), and this line
+    // counts the whole collection.
+    countLine: (n: number, when: string) => String(n) + " items · latest " + when,
     searchRecent: (n: number) => String(n) + " latest",
     shortQueryHint: "Short words match titles, summaries and notes only",
     pendingLeft: (n: number) => String(n) + " more not organized yet",
@@ -409,14 +411,15 @@ const en = {
   archive: {
     emptyTitle: "Nothing archived",
     emptyDescription: "Tap Archive on an item and it moves here.",
-    emptyAction: "Back to saved",
+    emptyAction: "Back to the feed",
   },
   categories: {
     title: "Categories",
     systemSection: "System",
     userSection: "My categories",
-    saved: "Saved",
+    saved: "Starred",
     archived: "Archived",
+    savedHint: "Everything you starred, archived or not",
     count: (n: number) => String(n) + " items",
     emptyUserTitle: "No categories yet",
     emptyUserDescription: "Organize your items your own way; nesting is unlimited.",
@@ -626,7 +629,7 @@ const zh: Copy = {
     expandJobs: "展开整理进度",
     collapseJobs: "收起整理进度",
     emptyA11y: "收藏为空",
-    countLine: (n: number, when: string) => "已收藏 " + String(n) + " 条 · 最近 " + when,
+    countLine: (n: number, when: string) => "共 " + String(n) + " 条 · 最近 " + when,
     searchRecent: (n: number) => "最近 " + String(n) + " 条",
     shortQueryHint: "短词只搜标题、摘要和备注",
     pendingLeft: (n: number) => "还有 " + String(n) + " 条未整理",
@@ -929,7 +932,7 @@ const zh: Copy = {
   archive: {
     emptyTitle: "归档是空的",
     emptyDescription: "在内容详情里点「归档」，这条就会移到这里。",
-    emptyAction: "回到收藏",
+    emptyAction: "回到首页",
   },
   categories: {
     title: "分类",
@@ -937,6 +940,7 @@ const zh: Copy = {
     userSection: "我的分类",
     saved: "收藏",
     archived: "归档",
+    savedHint: "你主动收藏的内容，归档了也还在这里",
     count: (n: number) => String(n) + " 条",
     emptyUserTitle: "还没有分类",
     emptyUserDescription: "分类按你自己的方式组织收藏，可以无限嵌套。",

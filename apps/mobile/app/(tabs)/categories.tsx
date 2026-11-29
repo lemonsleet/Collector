@@ -14,7 +14,7 @@ import {
   setFolderIcon,
   type FolderTreeNode,
 } from "../../src/data/folderRepo";
-import { countByArchiveState } from "../../src/data/itemRepo";
+import { countSystemCategories } from "../../src/data/itemRepo";
 import { t } from "../../src/i18n/copy";
 import {
   ActionSheet,
@@ -81,7 +81,7 @@ export default function CategoriesScreen() {
 
   const load = useCallback(async (): Promise<void> => {
     try {
-      const [nextTree, nextCounts] = await Promise.all([listFolderTree(), countByArchiveState()]);
+      const [nextTree, nextCounts] = await Promise.all([listFolderTree(), countSystemCategories()]);
       setTree(nextTree);
       setCounts(nextCounts);
       setLoadError(null);
@@ -316,6 +316,14 @@ export default function CategoriesScreen() {
               onPress={openArchived}
             />
           </View>
+
+          {/*
+            One line, because 收藏 is the star and not the feed (owner,
+            2026-11-29). Without it the two numbers look like a partition of the
+            collection -- they are not: an item can be starred AND archived, so
+            they can add up to more than the feed shows.
+          */}
+          <Text className="mt-2 text-meta text-ink-subtle">{t.categories.savedHint}</Text>
 
           <Text className="mb-2 mt-6 text-meta font-medium text-ink-subtle">
             {t.categories.userSection}

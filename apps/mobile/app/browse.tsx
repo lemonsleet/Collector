@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { subscribeItemsChanged } from "../src/data/changeBus";
 import { addItemsToFolder, getFolder, listItemsInFolderPage } from "../src/data/folderRepo";
 import {
-  countByArchiveState,
+  countSystemCategories,
   favoriteItem,
   listFeedPage,
   listInvalidItemIds,
@@ -104,6 +104,17 @@ export default function BrowseScreen() {
       }
       if (kind === "tag") {
         return listItemsByTagPage(id, { limit: PAGE_SIZE, cursor, archived });
+      }
+      if (kind === "saved") {
+        // 收藏 is the star set, not "everything not archived" (owner, 2026-11-29:
+        // "收藏的内容也可以归档，归档不会影响收藏状态"). anyArchiveState keeps an
+        // archived item visible here; without it the star would silently drop off
+        // the moment the user archived the item it was on.
+        return listFeedPage({
+          limit: PAGE_SIZE,
+          cursor,
+          filter: { favorited: true, anyArchiveState: true },
+        });
       }
       return listFeedPage({ limit: PAGE_SIZE, cursor, filter: { archived } });
     },
@@ -307,7 +318,7 @@ export default function BrowseScreen() {
       }
       void (async () => {
         try {
-          const counts = await countByArchiveState();
+          const counts = await countSystemCategories();
           setArchivedCount(counts.archived);
         } catch {
           setArchivedCount(null);
