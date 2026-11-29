@@ -1,37 +1,60 @@
 import type { Item } from "@collector/core";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Alert, FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../src/data/changeBus";
-import { addItemsToFolder, getFolder, listItemsInFolderPage } from "../src/data/folderRepo";
 import {
-  countSystemCategories,
+  addItemsToFolder,
+  deleteFolder,
+  getFolder,
+  listFolderTree,
+  listItemsInFolderPage,
+  moveFolder,
+  renameFolder,
+  setFolderIcon,
+  type FolderTreeNode,
+} from "../src/data/folderRepo";
+import {
   favoriteItem,
   listFeedPage,
   listInvalidItemIds,
   unfavoriteItem,
 } from "../src/data/itemRepo";
-import { getTag, listItemsByTagPage } from "../src/data/tagRepo";
+import {
+  addTagToItems,
+  deleteTag,
+  getTag,
+  listItemsByTagPage,
+  renameTag,
+} from "../src/data/tagRepo";
 import { t } from "../src/i18n/copy";
 import { useFeedStore } from "../src/state/feedStore";
 import {
+  ActionSheet,
   EmptyState,
   ErrorState,
   Fab,
+  FolderNameDialog,
   IconButton,
+  IconPickerSheet,
   ItemCard,
   ItemMultiPicker,
+  MoveFolderDialog,
   SkeletonCard,
 } from "../src/ui/components";
+import { folderNameErrorText, tagNameErrorText } from "../src/ui/folderMessages";
 import { relativeTime } from "../src/ui/format";
-import { error as hapticError, selection } from "../src/ui/haptics";
+import {
+  error as hapticError,
+  selection,
+  success as hapticSuccess,
+  warning as hapticWarning,
+} from "../src/ui/haptics";
 import { cardState, coverSource, displayDomain, displayTitle } from "../src/ui/itemView";
-import { hitSlop, iconSize, layout } from "../src/ui/tokens";
+import { hitSlop, layout } from "../src/ui/tokens";
 import { useToast } from "../src/ui/toast";
-import { useColors } from "../src/ui/useColors";
 
 /** Same page size as the Feed, so every list in the app scrolls identically. */
 const PAGE_SIZE = 50;
@@ -69,7 +92,6 @@ export default function BrowseScreen() {
 
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const colors = useColors();
   const { show } = useToast();
   const loadFeed = useFeedStore((state) => state.load);
 
@@ -81,7 +103,12 @@ export default function BrowseScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreFailed, setLoadMoreFailed] = useState(false);
-  const [archived, setArchived] = useState(kind === "archived");
+  /**
+   * Derived, not state: the saved <-> archived flip is gone from every entry point
+   * (a category and a tag now list both archive states at once), so nothing can
+   * change this after mount.
+   */
+  const archived = kind === "archived";
 
   /**
    * One page of the current view.
@@ -103,7 +130,14 @@ export default function BrowseScreen() {
         });
       }
       if (kind === "tag") {
-        return listItemsByTagPage(id, { limit: PAGE_SIZE, cursor, archived });
+        // A tag now behaves exactly like a category (owner, 2026-11-29): it lists
+        // everything carrying it, archived or not. That is also what makes the
+        // count on the tags page agree with the list behind it (BUG-029).
+        return listItemsByTagPage(id, {
+          limit: PAGE_SIZE,
+          cursor,
+          anyArchiveState: true,
+        });
       }
       if (kind === "saved") {
         // 收藏 is the star set, not "everything not archived" (owner, 2026-11-29:
@@ -225,29 +259,6 @@ export default function BrowseScreen() {
     [load, loadFeed, show],
   );
 
-  const switchArchive = useCallback(async (): Promise<void> => {
-    const next = !archived;
-    setArchived(next);
-    setLoading(true);
-    try {
-      const page = await (kind === "tag"
-        ? listItemsByTagPage(id, { limit: PAGE_SIZE, archived: next })
-        : listFeedPage({ limit: PAGE_SIZE, filter: { archived: next } }));
-      const invalid = await listInvalidItemIds(page.items.map((item) => item.id));
-      setItems([...page.items]);
-      setInvalidIds(invalid);
-      setNextCursor(page.nextCursor);
-      setError(null);
-      selection();
-    } catch (cause) {
-      setArchived(!next);
-      hapticError();
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setLoading(false);
-    }
-  }, [archived, id, kind]);
-
   /**
    * "Add from all items" (owner, 2026-11-29): inside one category, the header's
    * action files existing rows into it. Only categories get it -- Saved and
@@ -280,6 +291,38 @@ export default function BrowseScreen() {
     void loadCandidates();
   }, [loadCandidates]);
 
+  /**
+   * A tag page files rows into the tag, exactly as a category page does (owner,
+   * 2026-11-29: "标签详情页的功能按照分类详情页来"). The two differ only in which
+   * link table the write lands in.
+   */
+  const onConfirmTagPicker = useCallback(
+    async (itemIds: string[]): Promise<boolean> => {
+      if (itemIds.length === 0) {
+        show({ kind: "already", text: t.browse.pickOne });
+        return false;
+      }
+      try {
+        await addTagToItems(id, itemIds);
+        selection();
+        show({ kind: "saved", text: t.browse.addFromAllDone(itemIds.length) });
+        setPickerOpen(false);
+        await load();
+        return true;
+      } catch {
+        hapticError();
+        show({
+          kind: "failed",
+          text: t.browse.addFromAllFailed,
+          actionLabel: t.common.retry,
+          onAction: () => void onConfirmTagPicker(itemIds),
+        });
+        return false;
+      }
+    },
+    [id, load, show],
+  );
+
   const onConfirmPicker = useCallback(
     async (itemIds: string[]): Promise<boolean> => {
       if (itemIds.length === 0) {
@@ -307,24 +350,135 @@ export default function BrowseScreen() {
     [id, load, show],
   );
 
-  const [archivedCount, setArchivedCount] = useState<number | null>(null);
+  /**
+   * The category's own "more" sheet.
+   *
+   * A category's list page is where a user notices a category is wrong (empty,
+   * misfiled, badly named), so the same four actions the Categories tab offers on
+   * the row are offered here -- without a trip back to the tree just to rename
+   * what you are looking at.
+   */
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [node, setNode] = useState<FolderTreeNode | null>(null);
+  const [tree, setTree] = useState<readonly FolderTreeNode[]>([]);
+  const [renaming, setRenaming] = useState(false);
+  const [moving, setMoving] = useState<FolderTreeNode | null>(null);
+  const [iconOpen, setIconOpen] = useState(false);
+
+  const loadNode = useCallback(async (): Promise<void> => {
+    if (kind !== "folder") {
+      return;
+    }
+    try {
+      const [nextTree, next] = await Promise.all([listFolderTree(), getFolder(id)]);
+      setTree(nextTree);
+      if (next !== null) {
+        setNode({
+          ...next,
+          totalItemCount: 0,
+          children: [],
+          depth: 0,
+        });
+      }
+    } catch {
+      // Keep the last known node; the sheet stays usable with stale data.
+    }
+  }, [id, kind]);
+
   useFocusEffect(
     useCallback(() => {
-      // Only a tag view still offers the saved <-> archived flip (a category shows
-      // both states at once), so the count is read for that case alone.
-      if (kind !== "tag") {
-        setArchivedCount(null);
-        return;
+      void loadNode();
+    }, [loadNode]),
+  );
+
+  const onRename = useCallback(
+    async (name: string): Promise<string | null> => {
+      try {
+        await renameFolder(id, name);
+        selection();
+        setTitle(name);
+        show({ kind: "saved", text: t.categories.renamed, durationMs: 3000 });
+        return null;
+      } catch (cause) {
+        hapticError();
+        return folderNameErrorText(cause);
       }
-      void (async () => {
-        try {
-          const counts = await countSystemCategories();
-          setArchivedCount(counts.archived);
-        } catch {
-          setArchivedCount(null);
-        }
-      })();
-    }, [kind]),
+    },
+    [id, show],
+  );
+
+  const runDelete = useCallback(async (): Promise<void> => {
+    try {
+      if (kind === "tag") {
+        await deleteTag(id);
+      } else {
+        await deleteFolder(id);
+      }
+      hapticWarning();
+      // Whatever this page described is gone, so it has nothing left to show.
+      goBack();
+      show({
+        kind: "deleted",
+        text: kind === "tag" ? t.tags.deleted : t.categories.deleted,
+      });
+    } catch {
+      hapticError();
+      show({
+        kind: "failed",
+        text: kind === "tag" ? t.tags.deleteFailed : t.categories.deleteFailed,
+        actionLabel: t.common.retry,
+        onAction: () => void runDelete(),
+      });
+    }
+  }, [goBack, id, kind, show]);
+
+  const confirmDelete = useCallback((): void => {
+    if (kind === "tag") {
+      Alert.alert(t.tags.deleteTitle, t.tags.deleteBody(title, items.length), [
+        { text: t.common.cancel, style: "cancel" },
+        { text: t.tags.deleteAction, style: "destructive", onPress: () => void runDelete() },
+      ]);
+      return;
+    }
+    Alert.alert(t.categories.deleteTitle, t.categories.deleteBody(title, items.length), [
+      { text: t.common.cancel, style: "cancel" },
+      { text: t.categories.deleteAction, style: "destructive", onPress: () => void runDelete() },
+    ]);
+  }, [items.length, kind, runDelete, title]);
+
+  const onRenameTag = useCallback(
+    async (name: string): Promise<string | null> => {
+      try {
+        await renameTag(id, name);
+        selection();
+        setTitle(name);
+        show({ kind: "saved", text: t.tags.renamed, durationMs: 3000 });
+        return null;
+      } catch (cause) {
+        hapticError();
+        return tagNameErrorText(cause);
+      }
+    },
+    [id, show],
+  );
+
+  const runMove = useCallback(
+    async (parentId: string | null): Promise<void> => {
+      try {
+        await moveFolder(id, parentId);
+        hapticSuccess();
+        show({ kind: "saved", text: t.categories.moved, durationMs: 3000 });
+      } catch {
+        hapticError();
+        show({
+          kind: "failed",
+          text: t.categories.moveFailed,
+          actionLabel: t.common.retry,
+          onAction: () => void runMove(parentId),
+        });
+      }
+    },
+    [id, show],
   );
 
   const header = (
@@ -339,23 +493,22 @@ export default function BrowseScreen() {
             state, so there is nothing left to flip to; Saved and Archived are
             reached from Categories, each as its own page. */}
 
-        {kind === "tag" ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={archived ? t.categories.saved : t.categories.archived}
-            hitSlop={hitSlop}
-            onPress={() => void switchArchive()}
-            className="min-h-11 flex-row items-center px-2 active:opacity-70"
-          >
-            <Ionicons
-              name={archived ? "bookmark-outline" : "archive-outline"}
-              size={iconSize.md}
-              color={colors.accent}
-            />
-            {archivedCount !== null ? (
-              <Text className="ml-1 text-meta text-ink-subtle">{archivedCount}</Text>
-            ) : null}
-          </Pressable>
+        {/*
+          A category's "more" is the same sheet the Categories tab opens on its
+          row menu (owner, 2026-11-29: "分类详情页右上角加一个更多按钮，点击后同分类
+          列表的更多按钮"). Same actions, same order, one implementation.
+        */}
+        {kind === "folder" || kind === "tag" ? (
+          <IconButton
+            icon="ellipsis-horizontal"
+            label={
+              kind === "folder"
+                ? t.categories.rowActionsA11y(title)
+                : t.tags.rowActionsA11y(title)
+            }
+            size={22}
+            onPress={() => setActionsOpen(true)}
+          />
         ) : null}
       </View>
     </View>
@@ -468,10 +621,10 @@ export default function BrowseScreen() {
         bottom right -- the same action, two different places. It is a Fab now, so
         the thumb reaches it and every list page agrees.
       */}
-      {kind === "folder" ? (
+      {kind === "folder" || kind === "tag" ? (
         <Fab onPress={openPicker} bottom={insets.bottom + 16} label={t.browse.addFromAll} />
       ) : null}
-      {kind === "folder" ? (
+      {kind === "folder" || kind === "tag" ? (
         <ItemMultiPicker
           visible={pickerOpen}
           items={pickerItems}
@@ -480,7 +633,106 @@ export default function BrowseScreen() {
           existingIds={items.map((item) => item.id)}
           onClose={() => setPickerOpen(false)}
           onRetry={() => void loadCandidates()}
-          onConfirm={onConfirmPicker}
+          onConfirm={kind === "tag" ? onConfirmTagPicker : onConfirmPicker}
+        />
+      ) : null}
+
+      {/*
+        A category's sheet is the one the Categories tab shows on its row: rename,
+        change icon, move, delete. A tag's sheet is the same sheet minus the two
+        that need folder structure (a tag has no parent, no children and no icon
+        column), because a tag page now offers a "more" too (owner, 2026-11-29:
+        "标签详情页的功能按照分类详情页来").
+      */}
+      <ActionSheet
+        visible={actionsOpen}
+        title={title}
+        onClose={() => setActionsOpen(false)}
+        actions={
+          kind === "tag"
+            ? [
+                {
+                  label: t.tags.renameTitle,
+                  onPress: () => setRenaming(true),
+                },
+                {
+                  label: t.tags.deleteAction,
+                  destructive: true,
+                  onPress: () => confirmDelete(),
+                },
+              ]
+            : [
+                {
+                  label: t.categories.renameAction,
+                  onPress: () => setRenaming(true),
+                },
+                {
+                  label: t.categories.changeIconAction,
+                  onPress: () => setIconOpen(true),
+                },
+                {
+                  label: t.categories.moveAction,
+                  onPress: () => setMoving(node),
+                },
+                {
+                  label: t.categories.deleteAction,
+                  destructive: true,
+                  onPress: () => confirmDelete(),
+                },
+              ]
+        }
+      />
+
+      <FolderNameDialog
+        visible={renaming}
+        title={kind === "tag" ? t.tags.renameTitle : t.categories.renameTitle}
+        initialName={title}
+        submitLabel={t.folders.renameSubmit}
+        onClose={() => setRenaming(false)}
+        onSubmit={async (name) => {
+          const error = kind === "tag" ? await onRenameTag(name) : await onRename(name);
+          if (error === null) {
+            setRenaming(false);
+          }
+          return error;
+        }}
+      />
+
+      {kind === "folder" ? (
+        <IconPickerSheet
+          visible={iconOpen}
+          title={title}
+          selected={node?.icon ?? null}
+          onClose={() => setIconOpen(false)}
+          onSelect={(glyph) => {
+            setIconOpen(false);
+            void (async () => {
+              try {
+                await setFolderIcon(id, glyph);
+                hapticSuccess();
+              } catch {
+                hapticError();
+                show({
+                  kind: "failed",
+                  text: t.categories.iconSaveFailed,
+                  actionLabel: t.common.retry,
+                  onAction: () => setIconOpen(true),
+                });
+              }
+            })();
+          }}
+        />
+      ) : null}
+
+      {kind === "folder" ? (
+        <MoveFolderDialog
+          node={moving}
+          tree={tree}
+          onClose={() => setMoving(null)}
+          onConfirm={(parentId) => {
+            setMoving(null);
+            void runMove(parentId);
+          }}
         />
       ) : null}
     </View>

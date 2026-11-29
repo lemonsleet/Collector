@@ -272,11 +272,72 @@ export async function setItemTags(itemId: string, tagIds: readonly string[]): Pr
   notifyItemsChanged();
 }
 
+
+/**
+ * Attach one tag to many items in one transaction.
+ *
+ * The tag page's "add from all items" (owner, 2026-11-29: "标签详情页的功能按照分类
+ * 详情页来"). Additive, unlike setItemTags(): filing an item under a tag must not
+ * silently drop its other tags, so existing confirmed rows are kept and only the
+ * missing link is inserted.
+ *
+ * Items that no longer exist and ids that do not resolve are skipped; a partial
+ * batch is still a correct batch here because every row is independent.
+ */
+export async function addTagToItems(
+  tagId: string,
+  itemIds: readonly string[],
+): Promise<number> {
+  const items = [...new Set(itemIds.filter((id) => id.length > 0))];
+  if (items.length === 0) {
+    return 0;
+  }
+
+  const db = await getDatabase();
+  const tag = await db.getFirstAsync<{ id: string }>(
+    "SELECT id FROM tags WHERE id = ? LIMIT 1;",
+    tagId,
+  );
+  if (tag === null) {
+    return 0;
+  }
+
+  let added = 0;
+  await db.withTransactionAsync(async () => {
+    for (const itemId of items) {
+      const result = await db.runAsync(
+        "INSERT INTO item_tags (item_id, tag_id, source, confidence, confirmed) " +
+          "SELECT id, ?, 'user', NULL, 1 FROM items WHERE id = ? AND deleted_at IS NULL " +
+          "ON CONFLICT(item_id, tag_id) DO UPDATE SET " +
+          "source = 'user', confirmed = 1, confidence = NULL;",
+        tagId,
+        itemId,
+      );
+      added += result.changes;
+    }
+  });
+
+  if (added > 0) {
+    notifyItemsChanged();
+  }
+  return added;
+}
+
 export interface ListItemsByTagOptions {
   readonly limit?: number;
   readonly cursor?: string | null;
   /** Archive axis; default false = the collection (see itemRepo.ItemFilter). */
   readonly archived?: boolean;
+  /**
+   * Ignore the archive axis entirely. The tag page now reads everything carrying
+   * the tag, the same way a category does (owner, 2026-11-29: "标签详情页的功能
+   * 按照分类详情页来").
+   *
+   * This also fixes the count mismatch: listTags counted every visible item with
+   * the tag, while the page only showed unarchived ones, so a tag could claim
+   * "3 条" and then open on an empty list (BUG-029).
+   */
+  readonly anyArchiveState?: boolean;
 }
 
 /** One page of the items carrying one tag, newest first. */
@@ -309,8 +370,12 @@ export async function listItemsByTagPage(
 function tagFilter(
   tagId: string,
   options: ListItemsByTagOptions,
-): { tagId: string; archived: boolean } {
-  return { tagId, archived: options.archived ?? false };
+): { tagId: string; archived: boolean; anyArchiveState: boolean } {
+  return {
+    tagId,
+    archived: options.archived ?? false,
+    anyArchiveState: options.anyArchiveState ?? false,
+  };
 }
 
 /** Short unique suffix for a user tag id; the row id, not a secret. */

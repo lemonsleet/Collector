@@ -19,6 +19,7 @@ export { RemoteImage } from "./RemoteImage";
 export { KeyInput } from "./KeyInput";
 export { KeyboardAwareScrollView } from "./KeyboardAwareScrollView";
 export { ListFooter } from "./ListFooter";
+export { MoveFolderDialog } from "./MoveFolderDialog";
 export { OfflineBanner } from "./OfflineBanner";
 export { PlatformChip } from "./PlatformChip";
 export { PlatformFilterChips } from "./PlatformFilterChips";

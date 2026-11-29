@@ -94,6 +94,20 @@ export default function ItemDetailScreen() {
     }
   }, [router]);
 
+  /**
+   * Back to the feed, whatever is under this screen.
+   *
+   * Used after a write that removes the item from where the user came from:
+   * archiving takes it out of the collection, deleting takes it out of existence.
+   * Staying on the page would leave them looking at a record that is no longer in
+   * any list they can reach (owner, 2026-11-29: "在内容详情页归档或者删除内容后，
+   * 需要返回到首页"). dismissTo rather than replace: the detail page and the edit
+   * page both have to come off the stack, and replacing only swaps the top one.
+   */
+  const goHome = useCallback((): void => {
+    router.dismissTo("/");
+  }, [router]);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -244,18 +258,17 @@ export default function ItemDetailScreen() {
       // The write changes archived_at, and this screen renders the archive control
       // from that column -- without the re-read the toolbar still offered
       // 取消归档 after the toast's undo had already put the item back (BUG-024).
-      await reloadItem();
+      // Leaving for the feed, so no re-read of this screen is needed -- the toast
+      // outlives the navigation and its undo still writes by id.
       show({
         kind: "already",
         text: t.item.archived,
         actionLabel: t.item.undo,
         onAction: () => {
-          void (async () => {
-            await unarchiveItem(item.id);
-            await reloadItem();
-          })();
+          void unarchiveItem(item.id);
         },
       });
+      goHome();
     } catch {
       hapticError();
       show({
@@ -267,7 +280,7 @@ export default function ItemDetailScreen() {
     } finally {
       setBusy(false);
     }
-  }, [busy, item, reloadItem, show]);
+  }, [busy, goHome, item, show]);
 
   /**
    * The star (schema v5), which is NOT archiving.
@@ -325,20 +338,23 @@ export default function ItemDetailScreen() {
         await archiveItem(item.id);
       }
       hapticSuccess();
-      // Re-read before the toast: this screen draws the archive control from
-      // archived_at, and the undo path below must leave it correct too (BUG-024).
-      await reloadItem();
       show({
         kind: wasArchived ? "saved" : "already",
         text: wasArchived ? t.item.unarchived : t.item.archived,
         actionLabel: t.item.undo,
         onAction: () => {
-          void (async () => {
-            await (wasArchived ? archiveItem(item.id) : unarchiveItem(item.id));
-            await reloadItem();
-          })();
+          void (wasArchived ? archiveItem(item.id) : unarchiveItem(item.id));
         },
       });
+      // Archiving from here means "I am done with this", and the page the user
+      // came from no longer lists it -- go back to the feed instead of leaving
+      // them on a record they can no longer reach. Unarchiving stays put: the item
+      // just came back, and the screen still describes it correctly.
+      if (!wasArchived) {
+        goHome();
+      } else {
+        await reloadItem();
+      }
     } catch {
       hapticError();
       show({
@@ -350,7 +366,7 @@ export default function ItemDetailScreen() {
     } finally {
       setBusy(false);
     }
-  }, [busy, item, reloadItem, show]);
+  }, [busy, goHome, item, reloadItem, show]);
 
   /**
    * Back floats over the cover (direction B), but ⋯ does not.

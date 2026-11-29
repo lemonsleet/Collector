@@ -1,4 +1,4 @@
-﻿import type { SQLiteDatabase } from "expo-sqlite";
+import type { SQLiteDatabase } from "expo-sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { asHandle, insertItem, TestDatabase } from "./__tests__/testSqlite";
@@ -337,6 +337,24 @@ describe("listItemsByTag", () => {
     const rest = await listItemsByTagPage(react.id, { limit: 2, cursor: page.nextCursor });
     expect(rest.items.map((item) => item.id)).toEqual(["item-1"]);
     expect(rest.nextCursor).toBeNull();
+  });
+
+  it("shows every item with the tag when the archive axis is ignored", async () => {
+    // BUG-029: the tags page counted every visible item carrying the tag, but the
+    // page behind it filtered to unarchived rows -- so a tag could claim "3 条"
+    // and open on an empty list. Owner, 2026-11-29: a tag page now behaves like a
+    // category page.
+    insertItem(db, "live", { savedAt: 1_700_000_000_001 });
+    insertItem(db, "done", { savedAt: 1_700_000_000_002, archived: true });
+    const react = await createTag("React");
+    await setItemTags("live", [react.id]);
+    await setItemTags("done", [react.id]);
+
+    // The count the tags page shows...
+    expect((await listTags()).find((tag) => tag.id === react.id)?.itemCount).toBe(2);
+    // ...now matches what the page behind it lists.
+    const page = await listItemsByTagPage(react.id, { anyArchiveState: true });
+    expect(page.items.map((item) => item.id)).toEqual(["done", "live"]);
   });
 
   it("never returns an unconfirmed proposal's items", async () => {

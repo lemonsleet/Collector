@@ -465,10 +465,18 @@ export default function FeedScreen() {
     setBatchPickerOpen(false);
   }, []);
 
-  const beginSelection = useCallback((id: string): void => {
+  /**
+   * Entry to batch selection.
+   *
+   * The cards no longer start it on long-press (owner, 2026-11-29: "去掉首页长按多选
+   * 的功能"): a long press is also how a user pauses to read a card, and it began
+   * a mode that repaints every row. Selection is entered explicitly, from the
+   * header's select button.
+   */
+  const beginSelection = useCallback((): void => {
     hapticSelection();
     setSelecting(true);
-    setSelectedIds([id]);
+    setSelectedIds([]);
   }, []);
 
   const toggleSelected = useCallback((id: string): void => {
@@ -818,7 +826,6 @@ export default function FeedScreen() {
                 ? toggleSelected(item.id)
                 : router.push({ pathname: "/item/[id]", params: { id: item.id } })
             }
-            onLongPress={selecting ? undefined : () => beginSelection(item.id)}
           />
         </View>
       )}
@@ -884,7 +891,6 @@ export default function FeedScreen() {
                     ? toggleSelected(item.id)
                     : router.push({ pathname: "/item/[id]", params: { id: item.id } })
                 }
-                onLongPress={selecting ? undefined : () => beginSelection(item.id)}
               />
             </View>
           </View>
@@ -1060,11 +1066,7 @@ export default function FeedScreen() {
                 icon="checkmark-circle-outline"
                 label={t.selection.enter}
                 size={22}
-                onPress={() => {
-                  hapticSelection();
-                  setSelecting(true);
-                  setSelectedIds([]);
-                }}
+                onPress={beginSelection}
               />
             ) : null}
           </>

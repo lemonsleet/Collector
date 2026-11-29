@@ -436,7 +436,10 @@ export default function ItemEditScreen() {
           void restore(item.id);
         },
       });
-      goBack();
+      // The record no longer exists, so going "back" would land on its detail
+      // page, which is now a dead end. The feed is the only place left with
+      // something to show (owner, 2026-11-29).
+      router.dismissTo("/");
     } catch {
       deletingRef.current = false;
       hapticError();
@@ -447,7 +450,7 @@ export default function ItemEditScreen() {
         onAction: () => void runDelete(),
       });
     }
-  }, [goBack, item, show]);
+  }, [item, router, show]);
 
   const confirmDelete = useCallback((): void => {
     if (item === null) {
