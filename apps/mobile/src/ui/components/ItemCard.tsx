@@ -1,6 +1,6 @@
 import type { Platform, Snippet } from "@collector/core";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Image, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { t } from "../../i18n/copy";
 import { usePlatformStore } from "../../state/platformStore";
@@ -10,6 +10,7 @@ import { elevationFor, hitSlop, iconSize, layout } from "../tokens";
 import { useColors, useIsDark } from "../useColors";
 import { InvalidBadge } from "./InvalidBadge";
 import { PulsingDots } from "./PulsingDots";
+import { RemoteImage } from "./RemoteImage";
 
 interface ItemCardProps {
   readonly state: ItemCardState;
@@ -108,10 +109,15 @@ export function ItemCard({
             {domain !== undefined && domain.length > 0 ? domain : label}
           </Text>
         ) : (
-          <Image
-            source={{ uri: coverUrl }}
+          <RemoteImage
+            uri={coverUrl}
             style={{ width: "100%", height: "100%" }}
             resizeMode="cover"
+            fallback={
+              <Text className="px-4 text-center text-meta text-ink-subtle" numberOfLines={2}>
+                {domain !== undefined && domain.length > 0 ? domain : label}
+              </Text>
+            }
           />
         )}
       </View>

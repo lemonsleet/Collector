@@ -10,8 +10,8 @@
 |---|---|
 | 待修复 | 2 |
 | 修复中 | 0 |
-| 已修复 | 20 |
-| **合计** | **22** |
+| 已修复 | 25 |
+| **合计** | **27** |
 
 ---
 
@@ -317,6 +317,69 @@
 
 ---
 
+### BUG-023 · 网页分享过来没有封面图
+
+**反馈**：2026-11-29 主人报告「网页分享过来后，没显示图片（这个不知道是不是bug）」。
+
+**排查**：先确认不是解析问题——`og:image` 解析、相对地址补全、`data:` 拒绝这些逻辑都有测试，真机存一条 GitHub 链接封面正常显示。问题只出在**部分站点**：Wikimedia 的图片 CDN 对没有可用 User-Agent 的请求直接返回 403。
+
+实测同一张图（`thumb.wikimedia.org/...`）：
+
+| User-Agent | 结果 |
+|---|---|
+| 空 | `403 text/plain` |
+| `okhttp/4.12.0`（RN 默认） | `403 text/plain` |
+| `ReactNative` | `200 image/png` |
+| `CollectorApp/1.0 (Android)`（App 自己的） | `200 image/png` |
+
+所以封面 URL 是对的、图片是存在的，是**图片加载器自己的 UA 被拒**。元数据抓取用的是 `data/http.ts`（带 `CollectorApp/1.0 (Android)`），图片走的却是 Fresco/OkHttp 自己的默认 UA，两条路径的 UA 不一致。
+
+**为什么不能直接给 `<Image>` 加 headers**：先写了 `source={{ uri, headers }}`，编译通过、类型也对，但真机依然灰块。查 react-native 0.86.3 源码：Fabric 的 `ReactCommon/react/renderer/components/image/ImageProps.cpp` **没有 `headers` 字段**，JS 侧传的值在到达 Fresco 之前就被丢掉了（`conversions.h` 里只有 `source` 的解析，`headers` 只出现在 `primitives.h` 的 imageSource 结果序列化里，不是入参）。Paper 架构的 `ReactImageManager.setHeaders` 存在，但本项目 `newArchEnabled=true`，走的不是那条路。
+
+**修复**：新增 `src/data/coverCache.ts` + `src/ui/components/RemoteImage.tsx`，所有远程封面统一走它们。
+
+- 远程封面先由 `FileSystem.downloadAsync(url, target, { headers })` 下到缓存目录，再用 `file://` 渲染。`downloadAsync` 原生支持请求头，且直接把字节写盘，不做 base64 往返。
+- 缓存按 URL 的 FNV-1a 哈希命名，放 `cacheDirectory` 而不是 `documentDirectory`——不进导出备份，系统可回收。
+- 同一 URL 的并发请求合并成一个（`inFlight` map），列表里十张卡片不会发十次。
+- 本地封面（图片条目自己的副本）跳过这一跳，本来就是 `file://`。
+- 下载失败时渲染调用方给的 fallback（域名/平台名），和「本来就没图」长得一样，不会留一个说不清的空框。
+
+**验证**：真机存 `zh.wikipedia.org/wiki/Android`，首页卡片和详情页都显示出了 Android 机器人封面（之前是灰块）。GitHub 那张封面在改动前后都正常，说明修复没有破坏原本能加载的站点。
+
+---
+
+### BUG-024 · 归档 toast 的「撤销」点了没反应
+
+**反馈**：2026-11-29 修第 6 项（归档也要可撤销的框）时，真机自测发现。
+
+**原因**：两个缺陷叠在一起，第二个把第一个盖住了。
+
+**其一（toast 的结构）**：上一轮为「点击 toast 立刻关闭」加的那层 `Pressable` 把动作按钮**包在了里面**——动作按钮自己也是 `Pressable`，成了嵌套的可点区域。真机上点「撤销」，命中的是外层那个「关闭」，动作回调根本没跑。所以归档没被撤销，按钮自然还是「取消归档」。
+
+**其二（详情页不重读）**：就算动作跑了，详情页的归档按钮是从 `item.archivedAt` 渲染的，撤销回调里只写库、**不重读这一行**，界面仍停在旧状态。`subscribeItemsChanged` 总线也救不了：撤销是从 toast 回调里跑的，闭包里的 `item` 还是旧的。
+
+**修复**：
+
+- toast 改成「关闭区」与「动作按钮」两个**兄弟** `Pressable`，不再嵌套——同一处触摸不可能被两个元素争。
+- 详情页新增 `reloadItem()`（按主键读一行），归档写入后、以及 toast 的撤销回调里各调一次；工具栏那个两向按钮的撤销回调同样补上。
+
+**验证**：真机在详情页点「归档」→ toast 出现 → 点「撤销」→ 工具栏按钮从「取消归档」变回「归档」，条目重新出现在首页。
+
+---
+
+### BUG-025 · 粘贴链接弹框的「读取剪贴板」点不到
+
+**反馈**：2026-11-29 主人报告「粘贴链接的弹出框有新bug」。
+
+**现象**：弹框打开后只有标题、输入框、两个按钮。「读取剪贴板」那一行看不见，或者只露出半行、点了没反应。
+
+**原因**：动作行（取消 / 保存）是抽层的 `footerComponent`，由库按抽屉位置**画在滚动内容之上**。`BottomSheetScrollView` 默认**不为 footer 预留高度**，于是内容照自己的长度排版，最后一行（读取剪贴板）正好滑到两个按钮底下。真机 UI dump 把两者都列了出来且坐标重叠——`读取剪贴板 [42,1336][323,1437]`，`取消 [42,1280][526,1395]`——肉眼看着像「没有这一行」。
+
+**修复**：给 `BottomSheetScrollView` 加 `enableFooterMarginAdjustment`，库会把 footer 高度加到滚动内容的底部 padding 上（`useBottomSheetContentContainerStyle` 里读 `animatedLayoutState.footerHeight`）。
+
+**验证**：真机打开粘贴弹框，「读取剪贴板」完整停在两个按钮上方，可点。
+
+---
 ## 状态流转约定
 
 | 从 | 到 | 触发 |

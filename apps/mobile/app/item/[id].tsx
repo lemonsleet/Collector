@@ -4,7 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Image, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { subscribeItemsChanged } from "../../src/data/changeBus";
@@ -31,6 +31,7 @@ import {
   PlatformChip,
   PulsingDots,
   QuickActionSheet,
+  RemoteImage,
   SectionHeader,
   SkeletonCard,
   type IoniconName,
@@ -199,6 +200,24 @@ export default function ItemDetailScreen() {
   }, [invalid, onOpenOriginal, show]);
 
   /**
+   * Re-read this row after a write on this screen.
+   *
+   * The change bus only fires on mutations the repositories report, and an undo
+   * runs from a toast callback rather than a render, so the screen has to ask for
+   * the new value itself. Cheap: one row by primary key.
+   */
+  const reloadItem = useCallback(async (): Promise<void> => {
+    try {
+      const next = await getById(id);
+      if (next !== null) {
+        setItem(next);
+      }
+    } catch {
+      // Keep the last rendered item; the change bus will retry on the next write.
+    }
+  }, [id]);
+
+  /**
    * Archive toggle from the reading bar.
    *
    * Archiving is reversible and loses nothing, so it is one tap plus a toast with
@@ -222,12 +241,19 @@ export default function ItemDetailScreen() {
     try {
       await archiveItem(item.id);
       hapticSuccess();
+      // The write changes archived_at, and this screen renders the archive control
+      // from that column -- without the re-read the toolbar still offered
+      // 取消归档 after the toast's undo had already put the item back (BUG-024).
+      await reloadItem();
       show({
         kind: "already",
         text: t.item.archived,
         actionLabel: t.item.undo,
         onAction: () => {
-          void unarchiveItem(item.id);
+          void (async () => {
+            await unarchiveItem(item.id);
+            await reloadItem();
+          })();
         },
       });
     } catch {
@@ -241,7 +267,7 @@ export default function ItemDetailScreen() {
     } finally {
       setBusy(false);
     }
-  }, [busy, item, show]);
+  }, [busy, item, reloadItem, show]);
 
   /**
    * The star (schema v5), which is NOT archiving.
@@ -299,12 +325,18 @@ export default function ItemDetailScreen() {
         await archiveItem(item.id);
       }
       hapticSuccess();
+      // Re-read before the toast: this screen draws the archive control from
+      // archived_at, and the undo path below must leave it correct too (BUG-024).
+      await reloadItem();
       show({
         kind: wasArchived ? "saved" : "already",
         text: wasArchived ? t.item.unarchived : t.item.archived,
         actionLabel: t.item.undo,
         onAction: () => {
-          void (wasArchived ? archiveItem(item.id) : unarchiveItem(item.id));
+          void (async () => {
+            await (wasArchived ? archiveItem(item.id) : unarchiveItem(item.id));
+            await reloadItem();
+          })();
         },
       });
     } catch {
@@ -318,7 +350,7 @@ export default function ItemDetailScreen() {
     } finally {
       setBusy(false);
     }
-  }, [busy, item, show]);
+  }, [busy, item, reloadItem, show]);
 
   /**
    * Back floats over the cover (direction B), but ⋯ does not.
@@ -452,8 +484,8 @@ export default function ItemDetailScreen() {
             onPress={() => setViewerOpen(true)}
             className="mt-2 active:opacity-70"
           >
-            <Image
-              source={{ uri: cover }}
+            <RemoteImage
+              uri={cover}
               style={{ width: contentWidth, height: coverHeight }}
               resizeMode={isImage ? "contain" : "cover"}
               className="rounded-lg bg-sunken"
@@ -744,8 +776,8 @@ export default function ItemDetailScreen() {
           className="flex-1 items-center justify-center bg-overlay"
         >
           {cover !== null ? (
-            <Image
-              source={{ uri: cover }}
+            <RemoteImage
+              uri={cover}
               style={{ width: width, height: Math.round((width * 3) / 4) }}
               resizeMode="contain"
             />

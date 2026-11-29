@@ -15,6 +15,7 @@ export { InvalidBadge } from "./InvalidBadge";
 export { ItemCard } from "./ItemCard";
 export { ItemGridCard } from "./ItemGridCard";
 export { ItemMultiPicker } from "./ItemMultiPicker";
+export { RemoteImage } from "./RemoteImage";
 export { KeyInput } from "./KeyInput";
 export { KeyboardAwareScrollView } from "./KeyboardAwareScrollView";
 export { ListFooter } from "./ListFooter";

@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+### 分类归档轴、封面加载与撤销修复（2026-11-29 第二轮）
+
+#### Fixed
+- **网页分享过来没有封面**（BUG-023）：不是解析问题——`og:image` 解析、相对地址补全都正常，GitHub 链接一直能显示。问题在**部分 CDN**：Wikimedia 对 RN 图片加载器（Fresco/OkHttp）的默认 User-Agent 返回 403（实测：空 UA 403、`okhttp/4.12.0` 403、`ReactNative` 200、`CollectorApp/1.0 (Android)` 200）。本想给 `<Image source={{ uri, headers }}>` 加请求头，但 Fabric 的 `ImageProps.cpp` 根本没有 `headers` 字段，值在到达 Fresco 前就被丢弃。改为新增 `src/data/coverCache.ts` + `src/ui/components/RemoteImage.tsx`：远程封面先用 `FileSystem.downloadAsync`（原生支持请求头、直接写盘）下到缓存目录，再以 `file://` 渲染；同一 URL 并发合并；失败时渲染调用方给的 fallback 文案，不再留一个说不清的空框。
+- **归档 toast 的「撤销」点了没反应**（BUG-024）：两个缺陷叠加。其一，上一轮为「点击 toast 关闭」加的外层 `Pressable` 把动作按钮**包在里面**，点击被外层「关闭」吃掉，动作回调没跑；改为关闭区与动作按钮两个兄弟 `Pressable`。其二，详情页的归档按钮从 `item.archivedAt` 渲染，撤销回调只写库不重读，界面停在旧状态；新增 `reloadItem()`，写入后与撤销回调里各调一次。
+- **粘贴链接弹框的「读取剪贴板」被按钮压住**（BUG-025）：动作行是抽层的 `footerComponent`，画在滚动内容之上，而 `BottomSheetScrollView` 默认不为 footer 预留高度，最后一行滑到两个按钮下面且点不到。加 `enableFooterMarginAdjustment`。
+
+#### Changed
+- **分类详情显示全部条目**：新增 `ItemFilter.anyArchiveState`，为 true 时整条归档轴不参与 WHERE。分类详情页设它——归档过的条目不再从它自己的分类里消失。首页与归档页不变（在那两处归档轴就是视图本身）。
+- **分类详情右上角的「收藏 ⇄ 归档」切换按钮移除**：页面已无归档轴可切。标签详情页保留。
+- **归档可撤销**：首页快捷菜单的归档由静默改为「写入 → 刷新 → toast + 撤销」，与详情页同一契约。
+- **语言改为独立页面**：新增路由 `app/language.tsx`；设置页只留一行「语言 → 当前语言」，点进去选择。选择立即生效，不重载。
+
+#### Added
+- `apps/mobile/src/data/coverCache.ts`、`apps/mobile/src/ui/components/RemoteImage.tsx`、`apps/mobile/app/language.tsx`。
+- `folderRepo.test.ts` 新增两条：分类页在归档与非归档混排时都返回全部条目；显式请求归档视图时仍只返回归档条目。
+
+#### Docs
+- `docs/BUGS.md`：新增 BUG-023 / BUG-024 / BUG-025，均真机验证后置为已修复。
+- `docs/REQUIREMENTS-V2-2026-11-28.md`：新增 §8.5（分类显示全部条目）、§8.6（归档可撤销）、§8.7（语言独立页面）。
 ### 键盘统一方案与浏览页动作（2026-11-29）
 
 #### Fixed

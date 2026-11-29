@@ -520,8 +520,17 @@ export interface ListItemsInFolderOptions {
    * false shows only what is linked to this exact category.
    */
   readonly includeDescendants?: boolean;
-  /** Archive axis; default false = the collection (see itemRepo.ItemFilter). */
+  /**
+   * Archive axis; default false = the collection (see itemRepo.ItemFilter).
+   * Ignored when anyArchiveState is set.
+   */
   readonly archived?: boolean;
+  /**
+   * Show every item filed here regardless of the archive axis (owner,
+   * 2026-11-29). A category page defaults to this: filing something into a
+   * category and then archiving it must not make the category look empty.
+   */
+  readonly anyArchiveState?: boolean;
 }
 
 /**
@@ -552,8 +561,12 @@ export async function listItemsInFolderPage(
 async function folderFilter(
   folderId: string,
   options: ListItemsInFolderOptions,
-): Promise<{ folderIds: readonly string[]; archived: boolean }> {
+): Promise<{ folderIds: readonly string[]; archived: boolean; anyArchiveState: boolean }> {
   const includeDescendants = options.includeDescendants ?? true;
   const folderIds = includeDescendants ? await listDescendantFolderIds(folderId) : [folderId];
-  return { folderIds, archived: options.archived ?? false };
+  return {
+    folderIds,
+    archived: options.archived ?? false,
+    anyArchiveState: options.anyArchiveState ?? false,
+  };
 }

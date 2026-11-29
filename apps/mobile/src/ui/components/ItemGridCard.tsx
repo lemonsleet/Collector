@@ -1,6 +1,6 @@
 import type { Platform } from "@collector/core";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Image, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { t } from "../../i18n/copy";
 import { usePlatformStore } from "../../state/platformStore";
@@ -9,6 +9,7 @@ import { platformLabel, statePhrase, type ItemCardState } from "../itemView";
 import { elevationFor, hitSlop, iconSize, layout } from "../tokens";
 import { useColors, useIsDark } from "../useColors";
 import { InvalidBadge } from "./InvalidBadge";
+import { RemoteImage } from "./RemoteImage";
 
 interface ItemGridCardProps {
   readonly state: ItemCardState;
@@ -89,10 +90,15 @@ export function ItemGridCard({
             {domain !== undefined && domain.length > 0 ? domain : label}
           </Text>
         ) : (
-          <Image
-            source={{ uri: coverUrl }}
+          <RemoteImage
+            uri={coverUrl}
             style={{ width: "100%", height: "100%" }}
             resizeMode="cover"
+            fallback={
+              <Text className="px-3 text-center text-meta text-ink-subtle" numberOfLines={2}>
+                {domain !== undefined && domain.length > 0 ? domain : label}
+              </Text>
+            }
           />
         )}
         {selected !== undefined ? (

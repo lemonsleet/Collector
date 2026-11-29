@@ -376,8 +376,9 @@ const en = {
     languageRow: "Language",
     languageZh: "中文",
     languageEn: "English",
-    languageHint: "Follows your phone language; restart after changing it.",
+    languageHint: "Takes effect at once. Follow the phone keeps the app in your system language.",
     languageSystem: "Follow the phone",
+    languageSystemValue: (language: string): string => "Follow the phone (" + language + ")",
     languageSaveFailed: "Could not save the language",
   },
   ai: {
@@ -895,8 +896,9 @@ const zh: Copy = {
     languageRow: "语言",
     languageZh: "中文",
     languageEn: "English",
-    languageHint: "跟随手机系统语言，修改系统语言后重启生效。",
+    languageHint: "切换后立即生效。跟随手机时，App 使用系统语言。",
     languageSystem: "跟随手机",
+    languageSystemValue: (language: string): string => "跟随手机（" + language + "）",
     languageSaveFailed: "语言没保存",
   },
   ai: {

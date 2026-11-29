@@ -461,6 +461,13 @@ export default function SaveScreen() {
           }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          /*
+           * The action row is the sheet's footerComponent, drawn ON TOP of this
+           * scroll view. Without this flag the scroll content is not padded for
+           * the footer's height, so the last row (读取剪贴板) slid underneath the
+           * two buttons and could not be tapped.
+           */
+          enableFooterMarginAdjustment
         >
           {offline ? (
             <View className="mt-2 overflow-hidden rounded-md">

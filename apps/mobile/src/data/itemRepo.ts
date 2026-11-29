@@ -432,6 +432,16 @@ export interface ItemFilter {
    */
   readonly archived?: boolean;
   /**
+   * Ignore the archive axis entirely (owner, 2026-11-29: "分类详情中，只要数据
+   * 加入到某个分类，不论有没有归档都显示"). A category is a place the user put
+   * something; whether it is also archived is a different question, and hiding an
+   * archived row from its own category made the category look wrong.
+   *
+   * Only category browsing sets this. The feed and the archive view keep the
+   * axis, because there the axis IS the view.
+   */
+  readonly anyArchiveState?: boolean;
+  /**
    * Set when `folderId` names a category whose descendants must be included:
    * the folder page shows everything below the category, not just its own links.
    * The id list is resolved by folderRepo (see listDescendantFolderIds) so the
@@ -451,9 +461,17 @@ function normalizeFilter(input: ItemFilterInput): {
   folderIds: readonly string[] | null;
   tagId: string | null;
   archived: boolean;
+  anyArchiveState: boolean;
 } {
   if (input === null || input === undefined) {
-    return { platform: null, folderId: null, folderIds: null, tagId: null, archived: false };
+    return {
+      platform: null,
+      folderId: null,
+      folderIds: null,
+      tagId: null,
+      archived: false,
+      anyArchiveState: false,
+    };
   }
   if (typeof input === "string") {
     return {
@@ -462,6 +480,7 @@ function normalizeFilter(input: ItemFilterInput): {
       folderIds: null,
       tagId: null,
       archived: false,
+      anyArchiveState: false,
     };
   }
   const platform = input.platform ?? null;
@@ -474,6 +493,7 @@ function normalizeFilter(input: ItemFilterInput): {
     folderIds: ids !== null && ids.length > 0 ? ids : null,
     tagId: tagId !== null && tagId.length > 0 ? tagId : null,
     archived: input.archived ?? false,
+    anyArchiveState: input.anyArchiveState ?? false,
   };
 }
 
@@ -489,14 +509,18 @@ function filterClauses(input: ItemFilterInput): {
   conditions: string[];
   params: Array<string | number>;
 } {
-  const { platform, folderId, folderIds, tagId, archived } = normalizeFilter(input);
+  const { platform, folderId, folderIds, tagId, archived, anyArchiveState } =
+    normalizeFilter(input);
   const conditions: string[] = ["i.deleted_at IS NULL"];
   const params: Array<string | number> = [];
 
   // Archive axis: the default read is the collection (archived_at IS NULL), so
   // an archived item disappears from the feed by construction rather than by a
-  // UI filter that a new caller could forget.
-  conditions.push(archived ? "i.archived_at IS NOT NULL" : "i.archived_at IS NULL");
+  // UI filter that a new caller could forget. anyArchiveState skips the axis
+  // entirely for category browsing (see ItemFilter.anyArchiveState).
+  if (!anyArchiveState) {
+    conditions.push(archived ? "i.archived_at IS NOT NULL" : "i.archived_at IS NULL");
+  }
 
   if (platform !== null) {
     conditions.push("i.platform = ?");

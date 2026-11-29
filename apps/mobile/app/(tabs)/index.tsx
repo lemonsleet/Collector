@@ -276,6 +276,54 @@ export default function FeedScreen() {
   );
 
   /**
+   * Archive / unarchive from the feed, with the undo the delete flow already has
+   * (owner, 2026-11-29: "归档功能也出一个可撤销的框").
+   *
+   * Archiving is reversible and loses nothing, so it is one tap plus a toast with
+   * an undo action -- the same contract as the detail page, so the two entry
+   * points cannot behave differently. The list refreshes either way: an archived
+   * row leaves the feed, and the undo has to bring it back.
+   */
+  const toggleArchive = useCallback(
+    async (item: Item): Promise<void> => {
+      const wasArchived = item.archivedAt !== null;
+      try {
+        if (wasArchived) {
+          await unarchiveItem(item.id);
+        } else {
+          await archiveItem(item.id);
+        }
+        hapticSuccess();
+        await load({ silent: true });
+        show({
+          kind: wasArchived ? "saved" : "already",
+          text: wasArchived ? t.item.unarchived : t.item.archived,
+          actionLabel: t.item.undo,
+          onAction: () => {
+            void (async () => {
+              if (wasArchived) {
+                await archiveItem(item.id);
+              } else {
+                await unarchiveItem(item.id);
+              }
+              await load({ silent: true });
+            })();
+          },
+        });
+      } catch {
+        hapticError();
+        show({
+          kind: "failed",
+          text: t.item.archiveFailed,
+          actionLabel: t.common.retry,
+          onAction: () => void toggleArchive(item),
+        });
+      }
+    },
+    [load, show],
+  );
+
+  /**
    * One row of the quick-action sheet, resolved for the item under it.
    *
    * No delete row by design (owner decision 2026-11-28): deleting lives at the
@@ -310,14 +358,7 @@ export default function FeedScreen() {
           icon: archived ? "arrow-undo-outline" : "archive-outline",
           detail: archived ? t.item.archived : undefined,
           onPress: () => {
-            void (async () => {
-              if (archived) {
-                await unarchiveItem(item.id);
-              } else {
-                await archiveItem(item.id);
-              }
-              await load({ silent: true });
-            })();
+            void toggleArchive(item);
           },
         },
         {

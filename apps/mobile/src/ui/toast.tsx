@@ -191,23 +191,33 @@ export function ToastProvider({ children }: { children: ReactNode }) {
              * tap lands on it -- dismissing and running the action are the same
              * gesture, in that order.
              */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={toast.text + ". " + t.common.dismissA11y}
-              onPress={hide}
-              className="mx-4 flex-row items-center rounded-lg bg-ink px-4 active:opacity-90"
-            >
-              <View
+            <View className="mx-4 flex-row items-center rounded-lg bg-ink px-4">
+              {/*
+               * The dismiss target and the action button are SIBLINGS, not nested.
+               *
+               * They used to be a Pressable inside a Pressable, and the action lost:
+               * tapping 撤销 dismissed the toast and never ran the callback, so the
+               * item stayed archived while the UI implied the undo had happened
+               * (BUG-024). Two siblings cannot compete for the same touch.
+               */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={toast.text + ". " + t.common.dismissA11y}
+                onPress={hide}
                 style={{ minHeight: 48 }}
-                className="flex-1 flex-row items-center py-2"
-                accessibilityLiveRegion="polite"
-                accessibilityRole="alert"
+                className="flex-1 flex-row items-center py-2 active:opacity-90"
               >
-                <Ionicons name={iconFor(toast.kind)} size={20} color={colors.inkInverse} />
-                <Text className="ml-2 flex-1 text-label text-ink-inverse" numberOfLines={2}>
-                  {toast.text}
-                </Text>
-              </View>
+                <View
+                  className="flex-1 flex-row items-center"
+                  accessibilityLiveRegion="polite"
+                  accessibilityRole="alert"
+                >
+                  <Ionicons name={iconFor(toast.kind)} size={20} color={colors.inkInverse} />
+                  <Text className="ml-2 flex-1 text-label text-ink-inverse" numberOfLines={2}>
+                    {toast.text}
+                  </Text>
+                </View>
+              </Pressable>
               {toast.actionLabel !== undefined && toast.onAction !== undefined ? (
                 <Pressable
                   accessibilityRole="button"
@@ -218,12 +228,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     hide();
                     action?.();
                   }}
-                  className="ml-2 active:opacity-70"
+                  style={{ minHeight: 48, justifyContent: "center" }}
+                  className="ml-3 active:opacity-70"
                 >
                   <Text className="text-label text-accent-inverse">{toast.actionLabel}</Text>
                 </Pressable>
               ) : null}
-            </Pressable>
+            </View>
           </Animated.View>
         </View>
       ) : null}

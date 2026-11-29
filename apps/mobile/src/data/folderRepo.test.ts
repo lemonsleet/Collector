@@ -122,6 +122,11 @@ class TestDatabase {
 
 let db: TestDatabase;
 
+function archiveRow(id: string): void {
+  const now = Date.now();
+  db.exec("UPDATE items SET archived_at = ?, updated_at = ? WHERE id = ?;", now, now, id);
+}
+
 function insertItem(id: string, platform = "bilibili", deleted = false): void {
   const now = Date.now();
   db.exec(
@@ -266,5 +271,43 @@ describe("combined platform + folder filter", () => {
       "bili-b",
       "bili-a",
     ]);
+  });
+});
+
+/**
+ * Owner, 2026-11-29: "分类详情中，只要数据加入到某个分类，不论有没有归档都显示".
+ *
+ * A category is a place the user filed something. Whether the item is ALSO
+ * archived is a different question, and hiding it from its own category made the
+ * category look like the data had been lost.
+ */
+describe("a category ignores the archive axis", () => {
+  it("lists archived and unarchived items filed in it", async () => {
+    insertItem("kept");
+    insertItem("archived");
+    const folder = await createFolder("稍后看");
+    await addItemsToFolder(folder.id, ["kept", "archived"]);
+    archiveRow("archived");
+
+    // The default read is the collection: an archived row is not in it.
+    expect((await listItemsInFolder(folder.id)).map((row) => row.id)).toEqual(["kept"]);
+
+    // The category page asks for both states at once.
+    expect(
+      (await listItemsInFolder(folder.id, { anyArchiveState: true })).map((row) => row.id).sort(),
+    ).toEqual(["archived", "kept"]);
+  });
+
+  it("still honours the axis when it is asked for explicitly", async () => {
+    insertItem("kept");
+    insertItem("archived");
+    const folder = await createFolder("稍后看");
+    await addItemsToFolder(folder.id, ["kept", "archived"]);
+    archiveRow("archived");
+
+    // The archive VIEW is still a view: asking for archived rows returns them.
+    expect(
+      (await listItemsInFolder(folder.id, { archived: true })).map((row) => row.id),
+    ).toEqual(["archived"]);
   });
 });

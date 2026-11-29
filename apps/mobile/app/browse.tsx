@@ -92,7 +92,14 @@ export default function BrowseScreen() {
   const loader = useCallback(
     async (cursor: string | null) => {
       if (kind === "folder") {
-        return listItemsInFolderPage(id, { limit: PAGE_SIZE, cursor, archived });
+        // A category shows everything filed in it, archived or not (owner,
+        // 2026-11-29): filing something here and then archiving it used to make
+        // the category look empty, which reads as data loss.
+        return listItemsInFolderPage(id, {
+          limit: PAGE_SIZE,
+          cursor,
+          anyArchiveState: true,
+        });
       }
       if (kind === "tag") {
         return listItemsByTagPage(id, { limit: PAGE_SIZE, cursor, archived });
@@ -211,11 +218,9 @@ export default function BrowseScreen() {
     setArchived(next);
     setLoading(true);
     try {
-      const page = await (kind === "folder"
-        ? listItemsInFolderPage(id, { limit: PAGE_SIZE, archived: next })
-        : kind === "tag"
-          ? listItemsByTagPage(id, { limit: PAGE_SIZE, archived: next })
-          : listFeedPage({ limit: PAGE_SIZE, filter: { archived: next } }));
+      const page = await (kind === "tag"
+        ? listItemsByTagPage(id, { limit: PAGE_SIZE, archived: next })
+        : listFeedPage({ limit: PAGE_SIZE, filter: { archived: next } }));
       const invalid = await listInvalidItemIds(page.items.map((item) => item.id));
       setItems([...page.items]);
       setInvalidIds(invalid);
@@ -293,9 +298,9 @@ export default function BrowseScreen() {
   const [archivedCount, setArchivedCount] = useState<number | null>(null);
   useFocusEffect(
     useCallback(() => {
-      // Only the folder/tag views still offer the saved <-> archived flip, so
-      // the count is only read for them.
-      if (kind === "saved" || kind === "archived") {
+      // Only a tag view still offers the saved <-> archived flip (a category shows
+      // both states at once), so the count is read for that case alone.
+      if (kind !== "tag") {
         setArchivedCount(null);
         return;
       }
@@ -317,14 +322,14 @@ export default function BrowseScreen() {
         <Text className="flex-1 text-heading text-ink" numberOfLines={1} accessibilityRole="header">
           {title}
         </Text>
-        {/* Owner, 2026-11-29: the saved <-> archived flip is gone from the Saved and
-            Archived pages -- the same list reachable from Categories, with a button
-            whose meaning was not obvious. It stays on a category and a tag, where
-            the flip is the only way to see their archived rows. */}
+        {/* Owner, 2026-11-29: the saved <-> archived flip is gone from every entry
+            point. A category now lists everything filed in it regardless of archive
+            state, so there is nothing left to flip to; Saved and Archived are
+            reached from Categories, each as its own page. */}
         {kind === "folder" ? (
           <IconButton icon="add" label={t.browse.addFromAll} onPress={openPicker} />
         ) : null}
-        {kind === "folder" || kind === "tag" ? (
+        {kind === "tag" ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={archived ? t.categories.saved : t.categories.archived}
