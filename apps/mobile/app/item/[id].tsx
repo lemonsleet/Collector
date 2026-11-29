@@ -321,17 +321,21 @@ export default function ItemDetailScreen() {
   }, [busy, item, show]);
 
   /**
-   * Floating controls over the cover, not a title bar (direction B).
+   * Back floats over the cover (direction B), but ⋯ does not.
    *
-   * The cover bleeds to the top of the screen, so the two buttons sit on top of
-   * the image. Each gets its own translucent disc: white glyphs on a bright
-   * photograph are invisible, and this app has plenty of bright covers (a desk,
-   * a pizza, a white studio shot).
+   * ⋯ used to sit in the opposite corner, which meant the two secondary actions
+   * lived in different places depending on which one you wanted. It now sits in
+   * the bottom toolbar with every other action, and this corner keeps only the
+   * one control that must be reachable while scrolling.
+   *
+   * The disc is not decoration: white glyphs on a bright photograph are
+   * invisible, and this app has plenty of bright covers (a desk, a pizza, a white
+   * studio shot).
    */
   const header = (
     <View
-      className="absolute left-0 right-0 z-10 flex-row items-center justify-between px-4"
-      style={{ top: insets.top + 8 }}
+      className="absolute left-0 right-0 z-10 flex-row items-center px-4"
+      style={{ top: 8 }}
       pointerEvents="box-none"
     >
       <Pressable
@@ -344,18 +348,6 @@ export default function ItemDetailScreen() {
       >
         <Ionicons name="chevron-back" size={iconSize.lg} color="#FFFFFF" />
       </Pressable>
-      {item !== null ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.menu.title}
-          hitSlop={hitSlop}
-          onPress={() => setMenuOpen(true)}
-          style={{ backgroundColor: "rgba(0,0,0,0.38)" }}
-          className="h-9 w-9 items-center justify-center rounded-full"
-        >
-          <Ionicons name="ellipsis-horizontal" size={iconSize.md} color="#FFFFFF" />
-        </Pressable>
-      ) : null}
     </View>
   );
 
@@ -366,14 +358,30 @@ export default function ItemDetailScreen() {
     />
   ) : null;
 
+  /**
+   * The status bar is a reserved strip, not part of the page.
+   *
+   * The cover used to bleed all the way to y=0, so scrolling a long summary ran
+   * the text underneath the clock and the battery icon -- unreadable, and it made
+   * the page look like it was sliding out of the phone. Direction B's own spec says
+   * the cover tops out at the LOWER EDGE of the status bar (direction.md, "详情页
+   * 封面顶到状态栏下沿"), so this restores what was drawn rather than inventing a
+   * new layout: a spacer the colour of the canvas, and a content frame below it
+   * that clips.
+   */
+  const statusBarSpacer = <View style={{ height: insets.top }} />;
+
   if (loading && item === null) {
     return (
       <View className="flex-1 bg-canvas">
-        {header}
-        {banner}
-        <ScrollView contentContainerStyle={{ paddingHorizontal: layout.pagePadding }}>
-          <SkeletonCard variant="detail" />
-        </ScrollView>
+        {statusBarSpacer}
+        <View className="flex-1">
+          {header}
+          {banner}
+          <ScrollView contentContainerStyle={{ paddingHorizontal: layout.pagePadding }}>
+            <SkeletonCard variant="detail" />
+          </ScrollView>
+        </View>
       </View>
     );
   }
@@ -381,15 +389,18 @@ export default function ItemDetailScreen() {
   if (item === null) {
     return (
       <View className="flex-1 bg-canvas">
-        {header}
-        {banner}
-        <ErrorState
-          variant="full"
-          title={loadError === null ? t.item.notFoundTitle : t.errors.dbTitle}
-          reason={loadError === null ? t.item.notFoundReason : t.errors.dbReason}
-          detail={loadError ?? undefined}
-          retry={{ label: t.common.back, onPress: goBack }}
-        />
+        {statusBarSpacer}
+        <View className="flex-1">
+          {header}
+          {banner}
+          <ErrorState
+            variant="full"
+            title={loadError === null ? t.item.notFoundTitle : t.errors.dbTitle}
+            reason={loadError === null ? t.item.notFoundReason : t.errors.dbReason}
+            detail={loadError ?? undefined}
+            retry={{ label: t.common.back, onPress: goBack }}
+          />
+        </View>
       </View>
     );
   }
@@ -414,16 +425,26 @@ export default function ItemDetailScreen() {
 
   return (
     <View className="flex-1 bg-canvas">
-      {header}
-      {banner}
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{
-          paddingHorizontal: layout.pagePadding,
-          // Clear the fixed toolbar plus the safe area.
-          paddingBottom: 24 + insets.bottom + 76,
-        }}
-      >
+      {statusBarSpacer}
+      {/* Everything below the status bar, including the floating back button,
+          which must travel with the content frame rather than the screen. */}
+      <View className="flex-1">
+        {header}
+        {banner}
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{
+            paddingHorizontal: layout.pagePadding,
+            /*
+             * A cover is what the floating Back button sits on. Without one (a
+             * link with no og:image, a plain note) the button would land on the
+             * title, so the content starts below it instead.
+             */
+            paddingTop: cover === null ? 52 : 0,
+            // Clear the fixed toolbar plus the safe area.
+            paddingBottom: 24 + insets.bottom + 76,
+          }}
+        >
         {cover !== null ? (
           <Pressable
             accessibilityRole="button"
@@ -599,55 +620,69 @@ export default function ItemDetailScreen() {
             ) : null}
           </View>
         ) : null}
-      </ScrollView>
+        </ScrollView>
 
-      {/* Fixed bottom toolbar (REQUIREMENTS-V2 section 2.2): open original /
-          copy link / save-or-unsave / archive / edit. Delete is deliberately
-          absent -- it lives at the bottom of the edit route, where a mis-tap
-          cannot reach it while reading.
+        {/* Fixed bottom toolbar (REQUIREMENTS-V2 section 2.2): open original /
+            copy link / save-or-unsave / archive / edit / more. Delete is
+            deliberately absent -- it lives at the bottom of the edit route, where
+            a mis-tap cannot reach it while reading.
 
-          The first two slots are conditional (a local note has no original page
-          and no link to copy), so the bar holds three to five slots; each one is
-          flex-1 and at least 48 pt tall, which keeps the touch target legal at
-          the narrowest width. */}
-      <View
-        className="absolute bottom-0 left-0 right-0 flex-row items-stretch border-t border-line bg-surface px-1 pt-2"
-        style={{ paddingBottom: insets.bottom + 8 }}
-      >
-        {openLabel !== null ? (
+            ⋯ lives here rather than floating over the cover: it opens the same
+            quick actions the feed card's ⋯ opens, so it belongs with the other
+            actions, not in a corner of the artwork where it competes with Back.
+
+            The first two slots are conditional (a local note has no original page
+            and no link to copy), so the bar holds three to six slots; each one is
+            flex-1 and at least 48 pt tall, which keeps the touch target legal at
+            the narrowest width. */}
+        <View
+          className="absolute bottom-0 left-0 right-0 flex-row items-stretch border-t border-line bg-surface px-1 pt-2"
+          style={{ paddingBottom: insets.bottom + 8 }}
+        >
+          {openLabel !== null ? (
+            <ToolButton
+              icon="open-outline"
+              label={t.item.toolOpen}
+              disabled={offline}
+              onPress={onOpenOriginalPressed}
+            />
+          ) : null}
+          {canCopyLink ? (
+            <ToolButton
+              icon="copy-outline"
+              label={t.item.toolCopy}
+              onPress={() => void onCopyLink()}
+            />
+          ) : null}
+          {/* 收藏 is the star (schema v5) and does NOT archive: the label names what
+              the tap will DO, so a starred item offers 取消收藏. */}
           <ToolButton
-            icon="open-outline"
-            label={t.item.toolOpen}
-            disabled={offline}
-            onPress={onOpenOriginalPressed}
+            icon={favorited ? "star" : "star-outline"}
+            label={favorited ? t.menu.unfavorite : t.menu.favorite}
+            disabled={busy}
+            onPress={() => void onToggleFavorite()}
           />
-        ) : null}
-        {canCopyLink ? (
+          {/* Archive is a two-way control here, like the star above it. It used to
+              be one-way and disabled once archived, which left an archived item
+              with no way back on this screen -- the label and the sheet row both
+              claimed 归档 while doing nothing at all. */}
           <ToolButton
-            icon="copy-outline"
-            label={t.item.toolCopy}
-            onPress={() => void onCopyLink()}
+            icon={archived ? "arrow-undo-outline" : "archive-outline"}
+            label={archived ? t.item.toolUnarchive : t.item.toolArchive}
+            disabled={busy}
+            onPress={() => void onToggleArchive()}
           />
-        ) : null}
-        {/* 收藏 is the star (schema v5) and does NOT archive: the label names what
-            the tap will DO, so a starred item offers 取消收藏. */}
-        <ToolButton
-          icon={favorited ? "star" : "star-outline"}
-          label={favorited ? t.menu.unfavorite : t.menu.favorite}
-          disabled={busy}
-          onPress={() => void onToggleFavorite()}
-        />
-        <ToolButton
-          icon="archive-outline"
-          label={t.item.toolArchive}
-          disabled={archived || busy}
-          onPress={() => void onArchive()}
-        />
-        <ToolButton
-          icon="create-outline"
-          label={t.item.toolEdit}
-          onPress={() => router.push({ pathname: "/item/[id]/edit", params: { id: item.id } })}
-        />
+          <ToolButton
+            icon="create-outline"
+            label={t.item.toolEdit}
+            onPress={() => router.push({ pathname: "/item/[id]/edit", params: { id: item.id } })}
+          />
+          <ToolButton
+            icon="ellipsis-horizontal"
+            label={t.menu.title}
+            onPress={() => setMenuOpen(true)}
+          />
+        </View>
       </View>
 
       <QuickActionSheet
@@ -668,10 +703,10 @@ export default function ItemDetailScreen() {
           },
           {
             id: "archive",
-            label: t.menu.archive,
-            icon: "archive-outline",
+            label: archived ? t.item.toolUnarchive : t.menu.archive,
+            icon: archived ? "arrow-undo-outline" : "archive-outline",
             detail: archived ? t.item.archived : undefined,
-            onPress: () => void onArchive(),
+            onPress: () => void onToggleArchive(),
           },
           {
             id: "edit-tags",

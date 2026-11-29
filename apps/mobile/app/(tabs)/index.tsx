@@ -294,10 +294,21 @@ export default function FeedScreen() {
             void toggleFavorite(item);
           },
         },
+        /*
+         * ONE archive row, two-way.
+         *
+         * Before schema v5 this sheet had two rows for archiving: "收藏 / 取消收藏"
+         * (which was really the archive axis back then) and "归档". Once the star
+         * became its own column the first row kept its old label and its old write,
+         * so the sheet offered 收藏 twice -- once as the star, once as the archive
+         * toggle -- and neither label told the truth. Now the star is the row above
+         * and this is the archive axis, labelled by what the tap will do.
+         */
         {
-          id: "archive-toggle",
-          label: archived ? t.menu.save : t.menu.unsave,
-          icon: archived ? "bookmark-outline" : "bookmark",
+          id: "archive",
+          label: archived ? t.item.toolUnarchive : t.menu.archive,
+          icon: archived ? "arrow-undo-outline" : "archive-outline",
+          detail: archived ? t.item.archived : undefined,
           onPress: () => {
             void (async () => {
               if (archived) {
@@ -305,18 +316,6 @@ export default function FeedScreen() {
               } else {
                 await archiveItem(item.id);
               }
-              await load({ silent: true });
-            })();
-          },
-        },
-        {
-          id: "archive",
-          label: t.menu.archive,
-          icon: "archive-outline",
-          detail: archived ? t.item.archived : undefined,
-          onPress: () => {
-            void (async () => {
-              await archiveItem(item.id);
               await load({ silent: true });
             })();
           },
